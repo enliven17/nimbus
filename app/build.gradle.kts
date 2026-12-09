@@ -38,3 +38,14 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+// The UI is a Vite app in /web, built into assets before every Android build
+val buildWeb by tasks.registering(Exec::class) {
+    workingDir = rootProject.file("web")
+    val npm = if (System.getProperty("os.name").startsWith("Windows")) listOf("cmd", "/c", "npm") else listOf("npm")
+    commandLine(npm + listOf("run", "build"))
+    inputs.dir(rootProject.file("web/src"))
+    inputs.files(rootProject.file("web/index.html"), rootProject.file("web/package.json"), rootProject.file("web/tailwind.config.js"))
+    outputs.dir(file("src/main/assets/web"))
+}
+tasks.named("preBuild") { dependsOn(buildWeb) }
