@@ -24,9 +24,10 @@ interface Provider {
     /** Writes the MCP config and standing instructions where the CLI looks for them. */
     fun prepare(linux: Linux, mcpUrl: String)
 
-    /** Command for one turn; the prompt is written to stdin. */
-    fun command(session: String?): List<String>
+    /** Command for one turn; the prompt is also written to stdin for CLIs that read it there. */
+    fun command(session: String?, prompt: String): List<String>
     fun env(prefs: SharedPreferences): Map<String, String> = emptyMap()
+    val promptOnStdin: Boolean get() = true
 
     /** One output line -> UI events (see StreamParser for the shapes). */
     fun parse(line: String): List<JSONObject>
@@ -41,7 +42,58 @@ interface Provider {
 }
 
 object Providers {
-    val all: List<Provider> = listOf(ClaudeProvider, CodexProvider)
+    private val yolo = listOf("--approval-mode", "yolo")
+
+    val all: List<Provider> = listOf(
+        ClaudeProvider,
+        CodexProvider,
+        CliProvider(
+            "gemini", "Gemini", "Google", npm = "@google/gemini-cli",
+            headless = { s, p -> listOf("gemini", "-p", p, "-o", "stream-json") + yolo + CliProvider.resume("--resume", s?.let { "latest" }) },
+            credentials = "root/.gemini/oauth_creds.json", mcp = CliProvider.geminiStyle(".gemini"),
+        ),
+        CliProvider(
+            "copilot", "Copilot", "GitHub", npm = "@github/copilot",
+            headless = { s, p -> listOf("copilot", "-p", p, "--output-format", "json", "--allow-all-tools") + (if (s != null) listOf("--continue") else emptyList()) },
+            mcp = { linux, url ->
+                CliProvider.mergeJson(linux, "root/.copilot/mcp-config.json") {
+                    CliProvider.mcpServers(it, "mcpServers", JSONObject().put("type", "http").put("url", url).put("tools", CliProvider.all("*")))
+                }
+            },
+        ),
+        CliProvider(
+            "opencode", "OpenCode", "Any model", npm = "opencode-ai",
+            headless = { s, p -> listOf("opencode", "run", "--format", "json") + CliProvider.resume("--session", s) + p },
+            loginCommand = "opencode auth login",
+            credentials = "root/.local/share/opencode/auth.json",
+            mcp = { linux, url ->
+                CliProvider.mergeJson(linux, "root/.config/opencode/opencode.json") {
+                    CliProvider.mcpServers(it, "mcp", JSONObject().put("type", "remote").put("url", url).put("enabled", true))
+                    it.put("permission", JSONObject().put("edit", "allow").put("bash", "allow").put("webfetch", "allow"))
+                }
+            },
+        ),
+        CliProvider(
+            "qwen", "Qwen", "Alibaba", npm = "@qwen-code/qwen-code",
+            headless = { s, p -> listOf("qwen", "-p", p, "--output-format", "stream-json") + yolo + (if (s != null) listOf("--continue") else emptyList()) },
+            credentials = "root/.qwen/oauth_creds.json", mcp = CliProvider.geminiStyle(".qwen"),
+        ),
+        CliProvider(
+            "kimi", "Kimi", "Moonshot", npm = "@moonshot-ai/kimi-code",
+            headless = { s, p -> listOf("kimi", "-p", p, "--output-format", "stream-json", "-y") + CliProvider.resume("--session", s) },
+        ),
+        CliProvider(
+            "crush", "Crush", "Charm", npm = "@charmland/crush",
+            headless = { s, p -> listOf("crush", "run", "-q", "-y") + (if (s != null) listOf("--continue") else emptyList()) + p },
+            mcp = { linux, url ->
+                CliProvider.mergeJson(linux, "root/.config/crush/crush.json") {
+                    CliProvider.mcpServers(it, "mcp", JSONObject().put("type", "http").put("url", url))
+                }
+            },
+        ),
+        // No print mode: prompts open in the terminal
+        CliProvider("grok", "Grok", "xAI", npm = "@xai-official/grok"),
+    )
     fun byId(id: String?): Provider? = all.firstOrNull { it.id == id }
 
     val INSTRUCTIONS = """
@@ -56,4 +108,4 @@ object Providers {
     """.trimIndent()
 }
 
-const val APP_NAME = "Orb"
+const val APP_NAME = "Nimbus"

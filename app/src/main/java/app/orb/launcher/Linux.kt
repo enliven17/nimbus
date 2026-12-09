@@ -24,7 +24,7 @@ class Linux(ctx: Context) {
         "/usr/bin/env", "-i",
         "HOME=/root", "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=/tmp",
         "PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        "USE_BUILTIN_RIPGREP=0", "DISABLE_AUTOUPDATER=1",
+        "USE_BUILTIN_RIPGREP=0", "DISABLE_AUTOUPDATER=1", "NO_BROWSER=true",
     ) + env.map { "${it.key}=${it.value}" } + args
 
     fun start(args: List<String>, env: Map<String, String> = emptyMap(), mergeErr: Boolean = true): Process {

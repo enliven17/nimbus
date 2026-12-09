@@ -22,7 +22,7 @@ object ClaudeProvider : Provider {
         linux.guestFile(MCP_CONFIG).apply { parentFile?.mkdirs() }.writeText(config.toString())
     }
 
-    override fun command(session: String?) = buildList {
+    override fun command(session: String?, prompt: String) = buildList {
         addAll(listOf(
             "claude", "-p",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -37,6 +37,8 @@ object ClaudeProvider : Provider {
         prefs.getString(KEY_TOKEN, null)?.let { mapOf("CLAUDE_CODE_OAUTH_TOKEN" to it) } ?: emptyMap()
 
     override fun parse(line: String) = StreamParser.parse(line)
+
+    override fun json(linux: Linux, prefs: SharedPreferences) = super.json(linux, prefs).put("login", "code")
 
     override fun signOut(linux: Linux, prefs: SharedPreferences) = prefs.edit().remove(KEY_TOKEN).apply()
 

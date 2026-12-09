@@ -92,4 +92,18 @@ class ParsersTest {
         assertEquals("https://auth.openai.com/codex/device", CodexParser.deviceUrl(raw))
         assertEquals("S6LR-NX8H9", CodexParser.deviceCode(raw))
     }
+
+    @Test fun genericShapes() {
+        assertEquals("s1", GenericParser.parse("""{"type":"init","session_id":"s1"}""")[0].getString("session"))
+        assertEquals("Hi", GenericParser.parse("""{"type":"message","role":"assistant","content":"Hi","delta":true}""")[0].getString("text"))
+        assertEquals(0, GenericParser.parse("""{"type":"message","role":"user","content":"x"}""").size)
+        val g = GenericParser.parse("""{"type":"tool_use","tool_name":"mcp__phone__open_app","tool_id":"t1","parameters":{"app":"Clock"}}""")[0]
+        assertEquals("open_app", g.getString("name"))
+        assertEquals(false, GenericParser.parse("""{"type":"tool_result","tool_id":"t1","status":"error"}""")[0].getBoolean("ok"))
+        val oc = GenericParser.parse("""{"type":"tool_use","part":{"callID":"c1","tool":"phone_set_alarm","state":{"status":"completed","input":{"hour":7}}}}""")
+        assertEquals(listOf("tool", "tool_done"), oc.map { it.getString("type") })
+        assertEquals("ok", GenericParser.parse("""{"type":"text","part":{"text":"ok"}}""")[0].getString("text"))
+        assertEquals("plain\n", GenericParser.parse("\u001B[1mplain\u001B[0m")[0].getString("text"))
+        assertEquals("start", GenericParser.parse("""{"type":"system","subtype":"init","session_id":"x"}""")[0].getString("type"))
+    }
 }

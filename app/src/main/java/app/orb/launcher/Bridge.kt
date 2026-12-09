@@ -45,6 +45,10 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     }
     @JavascriptInterface fun installProvider(id: String) = Hub.installProvider(id)
     @JavascriptInterface fun login(id: String) = Hub.agent.startLogin(id)
+    @JavascriptInterface fun loginCheck(id: String) {
+        Hub.agent.checkLogin(id)
+        Hub.emit("state", Hub.state())
+    }
     @JavascriptInterface fun loginCode(code: String) = Hub.agent.submitLoginCode(code)
     @JavascriptInterface fun cancelLogin() = Hub.agent.cancelLogin()
     @JavascriptInterface fun signOut(id: String) {

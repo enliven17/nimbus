@@ -38,16 +38,19 @@ class Agent(
         if (p == null || !isConnected) return emit("agent", JSONObject().put("type", "error").put("text", "Connect an AI first"))
         if (run != null) return
         p.prepare(linux, mcpUrl())
+        if (p is CliProvider && p.interactive) {
+            return emit("agent", JSONObject().put("type", "terminal").put("command", p.terminalCommand(prompt)).put("provider", p.id))
+        }
         val sessionKey = "session_${p.id}"
         val session = if (fresh) null else prefs.getString(sessionKey, null)
 
         thread(name = "agent") {
-            val proc = linux.start(p.command(session), p.env(prefs))
+            val proc = linux.start(p.command(session, prompt), p.env(prefs))
             run = proc
             emit("agent", JSONObject().put("type", "begin").put("prompt", prompt).put("provider", p.id))
             var finished = false
             try {
-                proc.outputStream.use { it.write(prompt.toByteArray()) }
+                proc.outputStream.use { if (p.promptOnStdin) it.write(prompt.toByteArray()) }
                 proc.inputStream.bufferedReader().forEachLine { line ->
                     p.parse(line).forEach { e ->
                         when (e.optString("type")) {
@@ -61,7 +64,9 @@ class Agent(
                     }
                 }
                 val rc = proc.waitFor()
-                if (!finished) emit("agent", JSONObject().put("type", "done").put("ok", false).put("text", if (rc == 143 || rc == 137) "Stopped" else "Agent exited ($rc)"))
+                // Plain-text CLIs have no result event: a clean exit is the end of the answer
+                if (!finished) emit("agent", JSONObject().put("type", "done").put("ok", rc == 0)
+                    .put("text", when (rc) { 0 -> ""; 143, 137 -> "Stopped"; else -> "Agent exited ($rc)" }))
             } catch (e: Exception) {
                 emit("agent", JSONObject().put("type", "done").put("ok", false).put("text", e.message ?: "Agent failed"))
             } finally {
@@ -92,6 +97,14 @@ class Agent(
             if (e.optString("stage") != "url" && e.optString("stage") != "device") login = null
             emit("login", e.put("provider", p.id))
         }, openUrl)
+    }
+
+    /** For CLIs signed in through the terminal: the user says they are done, we check what we can. */
+    fun checkLogin(id: String) {
+        val p = Providers.byId(id) as? CliProvider ?: return
+        val ok = p.confirmLogin(linux, prefs)
+        emit("login", JSONObject().put("provider", id).put("stage", if (ok) "done" else "error")
+            .put("text", if (ok) "" else "Not signed in yet. Finish signing in in the terminal, then tap Done."))
     }
 
     fun submitLoginCode(code: String) {

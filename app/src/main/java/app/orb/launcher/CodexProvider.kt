@@ -37,13 +37,15 @@ object CodexProvider : Provider {
     }
 
     // The guest is already the sandbox: Landlock and seccomp are not available under proot
-    override fun command(session: String?) = buildList {
+    override fun command(session: String?, prompt: String) = buildList {
         addAll(listOf("codex", "exec", "--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox", "--color", "never"))
         if (session != null) addAll(listOf("resume", session))
         add("-")
     }
 
     override fun parse(line: String) = CodexParser.parse(line)
+
+    override fun json(linux: Linux, prefs: SharedPreferences) = super.json(linux, prefs).put("login", "device")
 
     override fun signOut(linux: Linux, prefs: SharedPreferences) {
         linux.guestFile("root/.codex/auth.json").delete()
