@@ -81,6 +81,23 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
         return false
     }
     @JavascriptInterface fun audioStop() = Hub.audio.stop()
+    /** Status and navigation bar icons in the opposite tone of the theme so they stay visible. */
+    @JavascriptInterface fun statusBar(dark: Boolean) {
+        activity.runOnUiThread {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                activity.window.insetsController?.setSystemBarsAppearance(if (dark) 0 else light, light)
+            } else {
+                @Suppress("DEPRECATION") run {
+                    val v = activity.window.decorView
+                    val light = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                    v.systemUiVisibility = if (dark) v.systemUiVisibility and light.inv() else v.systemUiVisibility or light
+                }
+            }
+        }
+    }
+
     /** Pulls down the system notification shade, as swiping down on a home screen does. */
     @JavascriptInterface fun expandNotifications() {
         runCatching {
