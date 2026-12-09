@@ -2,7 +2,7 @@
 
 export type ThemeId =
   | "peach" | "lilac" | "mint" | "sand" | "ocean" | "rose" | "forest" | "sunset" | "paper" | "mono"
-  | "midnight" | "graphite" | "aurora" | "album";
+  | "midnight" | "graphite" | "aurora" | "black" | "navy" | "pine" | "plum" | "mocha" | "lagoon" | "album";
 export type RGB = readonly [number, number, number];
 
 export interface Theme {
@@ -57,6 +57,19 @@ export const THEMES: Theme[] = [
     ink: "#efefef", inkSoft: "#b0b0b0", inkFaint: "#7a7a7a", paper: "#121314", surface: "#26282b", accent: "#d9d9d9", accentDeep: "#f0f0f0", accent2: "#8e9196" },
   { ...darkInk, id: "aurora", label: "Aurora", bg: ["#071417", "#0b1d22", "#10242b"], blobs: ["#1d8f7a", "#4a3ca8", "#1a6c9a"],
     paper: "#071417", surface: "#17323a", accent: "#3fe0b0", accentDeep: "#7af0cc", accent2: "#8a7bff" },
+  // soft ink stays at 7:1 or better on these backgrounds, faint at about 3.5:1
+  { ...darkInk, id: "black", label: "Black", bg: ["#000000", "#000000", "#050505"], blobs: ["#1c1c1c", "#141414", "#201a26"],
+    ink: "#f5f5f5", inkSoft: "#a8a8a8", inkFaint: "#6e6e6e", paper: "#000000", surface: "#161616", accent: "#ff6b4a", accentDeep: "#ff8f75", accent2: "#c77dff" },
+  { ...darkInk, id: "navy", label: "Navy", bg: ["#0a1224", "#0e1830", "#122040"], blobs: ["#1e3f8a", "#24507a", "#3a2f7a"],
+    ink: "#eef2fb", inkSoft: "#a9b4cc", inkFaint: "#6f7c98", paper: "#0a1224", surface: "#1b2a4a", accent: "#5b9dff", accentDeep: "#8bbaff", accent2: "#56d4e0" },
+  { ...darkInk, id: "pine", label: "Pine", bg: ["#0b140f", "#0f1b14", "#13231a"], blobs: ["#1f5a3a", "#3d5a22", "#1a4a4a"],
+    ink: "#eef4ef", inkSoft: "#a7b8ac", inkFaint: "#6c7e71", paper: "#0b140f", surface: "#1b2e22", accent: "#5fc77e", accentDeep: "#8adca0", accent2: "#c9c45a" },
+  { ...darkInk, id: "plum", label: "Plum", bg: ["#150c18", "#1c1020", "#24142a"], blobs: ["#5a2470", "#7a2a55", "#33307a"],
+    ink: "#f6eef8", inkSoft: "#bfaac6", inkFaint: "#85708c", paper: "#150c18", surface: "#2e1d36", accent: "#d77bff", accentDeep: "#e6a6ff", accent2: "#ff7aa8" },
+  { ...darkInk, id: "mocha", label: "Mocha", bg: ["#16100c", "#1d1510", "#251b14"], blobs: ["#6a4128", "#5a3a2a", "#7a5a2a"],
+    ink: "#f6efe9", inkSoft: "#c2b2a5", inkFaint: "#87776a", paper: "#16100c", surface: "#2f241c", accent: "#e0a06a", accentDeep: "#f0bf92", accent2: "#d9765a" },
+  { ...darkInk, id: "lagoon", label: "Lagoon", bg: ["#061416", "#081c1f", "#0b2428"], blobs: ["#11706f", "#1a5a7a", "#0f4a5a"],
+    ink: "#eaf7f7", inkSoft: "#a2c0c1", inkFaint: "#678788", paper: "#061416", surface: "#15343a", accent: "#2fd0c8", accentDeep: "#72e4de", accent2: "#5aa8ff" },
 ];
 
 export const DEFAULT_THEME: ThemeId = "peach";

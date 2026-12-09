@@ -16,6 +16,8 @@ export interface PromptBarHandle {
   blur: () => void;
   /** Starts voice input, as the mic button does. */
   listen: () => void;
+  /** Puts text in the box to edit and resend. */
+  fill: (text: string) => void;
 }
 
 interface Props {
@@ -64,6 +66,7 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
     focus: () => input.current?.focus(),
     blur: () => input.current?.blur(),
     listen: () => { if (voice.available && !voice.listening) voice.start(); },
+    fill: (t: string) => { setText(t); input.current?.focus(); },
   }));
   const mic = usePress({
     onTap: () => (voice.listening ? voice.stop() : voice.start()),

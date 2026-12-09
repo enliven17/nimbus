@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
 import { native, on, type App, type Card, type InstallStep, type Insets, type LoginEvent, type OrbState, type VoiceEvent } from "./native";
-import { reduceRuns, type AgentEvent } from "./run";
+import { reduceRuns, type AgentEvent, type Ask, type Run } from "./run";
 
 export type Login = LoginEvent | { stage: "idle"; provider?: string };
 
@@ -30,6 +30,7 @@ export function useOrb() {
       on("install", setStep),
       on("cards", setCards),
       on("agent", (e: AgentEvent) => dispatch(e)),
+      on("confirm", (e: Partial<Ask> & { id: string; done?: boolean }) => dispatch(e.done ? { type: "confirm_done", id: e.id } : { type: "confirm", ask: toAsk(e) })),
       on("login", (l: LoginEvent) => {
         setLogin(l);
         if (l.stage === "done") setState(native.state());
@@ -45,9 +46,19 @@ export function useOrb() {
   const running = runs.length > 0 && runs[runs.length - 1].status === "working";
 
   const reset = useCallback(() => dispatch({ type: "reset" }), []);
+  const load = useCallback((r: Run[]) => dispatch({ type: "load", runs: r }), []);
+  const answer = useCallback((id: string, ok: boolean) => {
+    native.haptic(ok ? "confirm" : "reject");
+    // recorded first, so the "done" that follows does not read as a timeout
+    dispatch({ type: "confirm_answer", id, ok });
+    native.confirmAnswer(id, ok);
+  }, []);
 
-  return { state, step, cards, runs, login, running, setLogin, reset };
+  return { state, step, cards, runs, login, running, setLogin, reset, load, answer };
 }
+
+export const toAsk = (e: Partial<Ask> & { id: string }): Ask =>
+  ({ id: e.id, title: e.title ?? "Go ahead?", rows: e.rows ?? [], text: e.text ?? null, button: e.button ?? "Yes" });
 
 /** Runs `fn` once the page is idle (after first paint, or after the return-home animation). */
 export const whenIdle = (fn: () => void, timeout = 400) =>

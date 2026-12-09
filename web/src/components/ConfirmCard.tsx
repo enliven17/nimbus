@@ -1,42 +1,41 @@
 import { AnimatePresence, m } from "motion/react";
 import { useEffect, useState } from "react";
-import { native, on } from "../native";
+import { on } from "../native";
 import { spring } from "../lib/motion";
+import type { Ask } from "../run";
+import { toAsk } from "../useOrb";
 
-interface Ask {
-  id: string;
-  title: string;
-  rows: [string, string][];
-  text: string | null;
-  button: string;
+interface Props {
+  /** True while the open chat shows this card inline, so it never shows twice. */
+  hidden: boolean;
+  onAnswer: (id: string, ok: boolean) => void;
 }
 
-/** The agent waits on this before sending, calling or pressing a button that can't be undone. */
-export default function ConfirmCard() {
+/** The agent waits on this before sending, calling or pressing a button that can't be undone. Floats when the chat is closed. */
+export default function ConfirmCard({ hidden, onAnswer }: Props) {
   const [ask, setAsk] = useState<Ask | null>(null);
 
   useEffect(
     () =>
       on("confirm", (e: Partial<Ask> & { id: string; done?: boolean }) => {
         if (e.done) setAsk((a) => (a?.id === e.id ? null : a));
-        else setAsk({ id: e.id, title: e.title ?? "Go ahead?", rows: e.rows ?? [], text: e.text ?? null, button: e.button ?? "Yes" });
+        else setAsk(toAsk(e));
       }),
     [],
   );
 
   const answer = (ok: boolean) => {
     if (!ask) return;
-    native.haptic(ok ? "confirm" : "reject");
-    native.confirmAnswer(ask.id, ok);
+    onAnswer(ask.id, ok);
     setAsk(null);
   };
 
   return (
     <AnimatePresence>
-      {ask && (
+      {ask && !hidden && (
         <m.div key="scrim" className="fixed inset-0 z-[60] bg-black/30 backdrop-blur-[6px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => answer(false)} />
       )}
-      {ask && (
+      {ask && !hidden && (
         <m.div
           key={ask.id}
           role="alertdialog"

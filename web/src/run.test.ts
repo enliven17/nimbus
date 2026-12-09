@@ -48,9 +48,16 @@ suite("reduceRuns", () => {
 
 suite("describe", () => {
   it("labels tools for people", () => {
-    expect(describe({ name: "set_alarm", input: { hour: 7, minute: 5 } })).toBe("Set alarm for 07:05");
-    expect(describe({ name: "open_url", input: { url: "https://maps.google.com/x" } })).toBe("Open maps.google.com/x");
-    expect(describe({ name: "some_tool", input: {} })).toBe("some tool");
+    expect(describe({ name: "set_alarm", input: { hour: 7, minute: 5 } })).toBe("Set an alarm for 07:05");
+    expect(describe({ name: "open_url", input: { url: "https://maps.google.com/x" } })).toBe("Opened maps.google.com");
+    expect(describe({ name: "open_app", input: { app: "WhatsApp" } }, true)).toBe("Opening WhatsApp");
+    expect(describe({ name: "some_tool", input: {} })).toBe("Used your phone");
+  });
+  it("never shows what is being sent or typed", () => {
+    const body = "Running 10 min late";
+    expect(describe({ name: "send_message", input: { app: "whatsapp", to: "Melis", text: body } })).toBe("Messaged Melis on WhatsApp");
+    expect(describe({ name: "type", input: { text: body } })).not.toContain(body);
+    expect(describe({ name: "tap", input: { text: "Send" } })).toBe("Tapped Send");
   });
 });
 

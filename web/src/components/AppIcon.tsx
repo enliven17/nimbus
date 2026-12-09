@@ -19,7 +19,7 @@ function useMono(pkg: string, enabled: boolean) {
 const monoUrl = (pkg: string) => native.iconUrl(pkg).replace(/\.png$/, ".mono.png");
 
 /**
- * An app icon. `themed` (the home dock, when "Themed dock icons" is on) paints the app's Android 13 themed glyph
+ * An app icon. `themed` (the dock and notification cards, when "Themed dock icons" is on) paints the app's Android 13 themed glyph
  * in the theme colour on a tinted tile; apps without one show their normal icon in the same tile shape.
  */
 export default memo(function AppIcon({ app, size, themed = false }: { app: App; size: number; themed?: boolean }) {

@@ -2,6 +2,7 @@ import { AnimatePresence, m } from "motion/react";
 import { forwardRef } from "react";
 import { useNotifications } from "../../lib/live";
 import { spring } from "../../lib/motion";
+import { usePrefs } from "../../lib/prefs";
 import { native, type PhoneNotification } from "../../native";
 import AppIcon from "../AppIcon";
 import { timeAgo } from "../icons";
@@ -53,6 +54,7 @@ export default function NotificationStack({ now, expanded, onExpand }: Props) {
 // forwardRef: AnimatePresence popLayout measures each card through its ref
 const StackCard = forwardRef<HTMLDivElement, { n: PhoneNotification; now: number; depth: number }>(function StackCard({ n, now, depth }, ref) {
   const front = depth === 0;
+  const { themedIcons: themed } = usePrefs();
   return (
     <m.div
       ref={ref}
@@ -80,7 +82,7 @@ const StackCard = forwardRef<HTMLDivElement, { n: PhoneNotification; now: number
         aria-label={`${n.app}: ${n.title}${n.clearable ? ". Swipe left to dismiss" : ""}`}
         className="glass-strong flex w-full touch-pan-y items-center gap-3 rounded-[22px] border border-ink/[0.07] p-3 text-left"
       >
-        <AppIcon app={{ label: n.app, pkg: n.pkg }} size={36} />
+        <AppIcon app={{ label: n.app, pkg: n.pkg }} size={36} themed={themed} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate text-[14px] font-medium">{n.title || n.app}</span>

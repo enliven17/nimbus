@@ -1,10 +1,12 @@
 import { AnimatePresence, m } from "motion/react";
-import { ArrowDown, ChevronDown, RotateCcw, VolumeX } from "lucide-react";
+import { ArrowDown, ChevronDown, History as HistoryIcon, SquarePen, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "../brand";
 import { native } from "../native";
 import { type Run } from "../run";
-import Reply from "./chat/Reply";
+import type { SavedChat } from "../lib/history";
+import History from "./chat/History";
+import RunView from "./chat/RunView";
 import BotAvatar from "./bots/BotAvatar";
 import { useMood } from "./bots/useMood";
 import type { Bot } from "../lib/bots";
@@ -21,13 +23,20 @@ interface Props {
   /** False while another layer covers the sheet, so the face holds still. */
   live: boolean;
   onPickBot: () => void;
+  chatId: string;
+  onOpenChat: (chat: SavedChat) => void;
+  onAnswer: (id: string, ok: boolean) => void;
+  onEdit: (text: string) => void;
+  onRetry: (prompt: string) => void;
 }
 
 /** Older turns stay in the session but leave the DOM, so a long chat does not grow the page forever. */
 const MAX_TURNS = 40;
 
 /** The conversation: each prompt, the steps the AI took on the phone, and its reply. */
-export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, live, onPickBot }: Props) {
+export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, live, onPickBot, chatId, onOpenChat, onAnswer, onEdit, onRetry }: Props) {
+  const [history, setHistory] = useState(false);
+  if (!open && history) setHistory(false);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Follows the reply as it grows, until the user scrolls up to read; scrolling back down re-attaches
@@ -36,7 +45,12 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
   stuckRef.current = stuck;
   // Runs that were already finished when the sheet first mounted show instantly
   const [settled, setSettled] = useState(() => runs.filter((r) => r.status !== "working").length);
-  if (runs.length === 0 && settled !== 0) setSettled(0);
+  // a different conversation (new chat, or one opened from history) shows its finished turns instantly
+  const [first, setFirst] = useState(runs[0]);
+  if (runs[0] !== first) {
+    setFirst(runs[0]);
+    setSettled(runs.filter((r) => r.status !== "working").length);
+  }
 
   useEffect(() => {
     const el = scroller.current;
@@ -45,8 +59,9 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
     const ro = new ResizeObserver(() => { if (stuckRef.current) el.scrollTop = el.scrollHeight; });
     ro.observe(inner);
     return () => ro.disconnect();
-  }, []);
-  useEffect(() => { if (open) setStuck(true); }, [open, runs.length]);
+    // the content node remounts when coming back from the history list
+  }, [history]);
+  useEffect(() => { if (open) setStuck(true); }, [open, runs.length, history]);
 
   const onScroll = () => {
     const el = scroller.current;
@@ -80,9 +95,12 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
             </m.button>
           )}
         </AnimatePresence>
-        <button onClick={onNewChat} className="flex h-10 items-center gap-1.5 rounded-full bg-surface/70 px-3.5 text-[13px] font-medium" aria-label="New conversation">
-          <RotateCcw className="h-3.5 w-3.5" />
-          New
+        <button onClick={() => { native.haptic(); setHistory((h) => !h); }} aria-pressed={history} aria-label="Past chats"
+          className={`grid h-10 w-10 place-items-center rounded-full ${history ? "bg-ink text-paper" : "bg-surface/70"}`}>
+          <HistoryIcon className="h-[18px] w-[18px]" />
+        </button>
+        <button onClick={() => { setHistory(false); onNewChat(); }} className="grid h-10 w-10 place-items-center rounded-full bg-surface/70" aria-label="New chat">
+          <SquarePen className="h-[18px] w-[18px]" />
         </button>
       </div>
     </div>
@@ -91,21 +109,29 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
   return (
     <Sheet open={open} onClose={onClose} header={header} full z="z-30" label="Conversation">
       <div ref={scroller} onScroll={onScroll} className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-4">
-        <div ref={content} className="mx-auto max-w-[720px]">
-        {runs.length === 0 && (
-            <p className="mt-16 text-center text-[15px] text-ink-soft">
-              {bot ? `Say hi to ${bot.name}. ${bot.vibe}.` : "Ask below. Your AI can open apps, set alarms, plan your day and more."}
-            </p>
-          )}
-          {runs.slice(-MAX_TURNS).map((run, i, shown) => {
-            const at = runs.length - shown.length + i;
-            return <RunView key={at} run={run} instant={at < settled} />;
-          })}
-          <div style={{ height: "calc(110px + var(--sab))" }} />
-        </div>
+        {history ? (
+          <History current={chatId} onOpen={(c) => { setHistory(false); onOpenChat(c); }} />
+        ) : (
+          <div ref={content} className="mx-auto max-w-[720px]">
+            {runs.length === 0 && (
+              <p className="mt-16 text-center text-[15px] text-ink-soft">
+                {bot ? `Say hi to ${bot.name}. ${bot.vibe}.` : "Ask below. Your AI can open apps, set alarms, plan your day and more."}
+              </p>
+            )}
+            {runs.slice(-MAX_TURNS).map((run, i, shown) => {
+              const at = runs.length - shown.length + i;
+              const last = at === runs.length - 1;
+              return (
+                <RunView key={at} run={run} instant={at < settled} bot={bot} onAnswer={onAnswer} onEdit={onEdit}
+                  onRetry={last && run.prompt && run.status !== "working" ? () => onRetry(run.prompt) : undefined} />
+              );
+            })}
+            <div style={{ height: "calc(110px + var(--sab))" }} />
+          </div>
+        )}
       </div>
       <AnimatePresence>
-        {!stuck && (
+        {!stuck && !history && (
           <m.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} onClick={jump} aria-label="Jump to latest"
             className="absolute left-1/2 grid h-10 w-10 -translate-x-1/2 place-items-center rounded-full bg-ink text-paper" style={{ bottom: "calc(var(--sab) + 96px)" }}>
             <ArrowDown className="h-4 w-4" />
@@ -113,38 +139,5 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
         )}
       </AnimatePresence>
     </Sheet>
-  );
-}
-
-function RunView({ run, instant }: { run: Run; instant: boolean }) {
-  const working = run.status === "working";
-  return (
-    <div className="py-3">
-      {run.prompt && (
-        <m.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="ml-auto w-fit max-w-[85%] rounded-[22px] rounded-br-[8px] bg-ink px-4 py-2.5 text-[15px] leading-snug text-paper">
-          {run.prompt}
-        </m.div>
-      )}
-
-      <div className="mt-3" aria-live="polite">
-        {run.text ? (
-          <Reply text={run.text} streaming={working} instant={instant} />
-        ) : working ? (
-          <Thinking />
-        ) : null}
-        {run.status === "error" && <p className="mt-2 rounded-2xl bg-accent/15 px-3.5 py-2.5 text-[14px] text-accent-deep">{run.error}</p>}
-      </div>
-    </div>
-  );
-}
-
-
-function Thinking() {
-  return (
-    <div className="flex items-center gap-1.5 py-2" aria-label="Thinking">
-      {[0, 1, 2].map((i) => (
-        <span key={i} className="dot h-2 w-2 rounded-full bg-accent" style={{ animationDelay: `${i * 0.15}s` }} />
-      ))}
-    </div>
   );
 }

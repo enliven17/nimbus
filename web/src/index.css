@@ -71,6 +71,16 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
+/* "Working on it" text: a soft highlight sweeps through the letters */
+.shimmer-text {
+  background: linear-gradient(100deg, rgb(var(--ink-soft)) 35%, rgb(var(--ink)) 50%, rgb(var(--ink-soft)) 65%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+
 .caret::after, .caret-last > :last-child::after {
   content: "";
   display: inline-block;

@@ -15,6 +15,21 @@ export interface Run {
   status: "working" | "done" | "error";
   error?: string;
   lastLog?: string;
+  /** Confirmation cards the agent waited on during this run, in order. */
+  confirms?: Confirm[];
+}
+
+export interface Ask {
+  id: string;
+  title: string;
+  rows: [string, string][];
+  text: string | null;
+  button: string;
+}
+
+/** "yes"/"no" once answered, "timeout" when native gave up waiting. */
+export interface Confirm extends Ask {
+  state: "waiting" | "yes" | "no" | "timeout";
 }
 
 export type AgentEvent =
@@ -27,7 +42,11 @@ export type AgentEvent =
   | { type: "done"; ok: boolean; text: string }
   | { type: "error"; text: string }
   | { type: "terminal"; command: string; provider: string }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "load"; runs: Run[] }
+  | { type: "confirm"; ask: Ask }
+  | { type: "confirm_answer"; id: string; ok: boolean }
+  | { type: "confirm_done"; id: string };
 
 /** Claude Code's own bookkeeping tools, not something the user asked for. */
 const INTERNAL = new Set(["ToolSearch", "TodoWrite", "TodoRead", "Task", "ExitPlanMode"]);
@@ -35,10 +54,28 @@ const INTERNAL = new Set(["ToolSearch", "TodoWrite", "TodoRead", "Task", "ExitPl
 const updateLast = (runs: Run[], fn: (r: Run) => Run): Run[] =>
   runs.length ? [...runs.slice(0, -1), fn(runs[runs.length - 1])] : runs;
 
+const settle = (runs: Run[], id: string, state: Confirm["state"]): Run[] =>
+  updateLast(runs, (r) => ({
+    ...r,
+    confirms: r.confirms?.map((c) => (c.id === id && c.state === "waiting" ? { ...c, state } : c)),
+  }));
+
 export function reduceRuns(runs: Run[], e: AgentEvent): Run[] {
   switch (e.type) {
     case "reset":
       return [];
+    case "load":
+      return e.runs;
+    case "confirm": {
+      // only a run in progress owns the card; otherwise it floats over home on its own
+      const last = runs[runs.length - 1];
+      if (last?.status !== "working") return runs;
+      return updateLast(runs, (r) => ({ ...r, confirms: [...(r.confirms ?? []), { ...e.ask, state: "waiting" }] }));
+    }
+    case "confirm_answer":
+      return settle(runs, e.id, e.ok ? "yes" : "no");
+    case "confirm_done":
+      return settle(runs, e.id, "timeout");
     case "begin":
       return [...runs, { prompt: stripPersona(e.prompt), steps: [], text: "", status: "working" }];
     case "tool":
@@ -75,28 +112,52 @@ export function reduceRuns(runs: Run[], e: AgentEvent): Run[] {
   }
 }
 
-const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
+const str = (v: unknown, max = 32) => {
+  const t = typeof v === "string" || typeof v === "number" ? String(v).trim() : "";
+  return t.length > max ? t.slice(0, max - 1) + "…" : t;
+};
 const pad = (n: unknown) => String(n ?? 0).padStart(2, "0");
+const host = (v: unknown) => str(String(v ?? "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]);
+const APPS: Record<string, string> = { whatsapp: "WhatsApp", sms: "Messages", telegram: "Telegram" };
+const via = (v: unknown) => APPS[String(v).toLowerCase()] ?? str(v);
 
-/** Human label for a tool call, as shown in the step list. */
-export function describe(s: Pick<Step, "name" | "input">): string {
-  const i = s.input;
-  switch (s.name) {
-    case "open_app": return `Open ${str(i.app)}`;
-    case "list_apps": return "Look through your apps";
-    case "open_url": return `Open ${str(i.url).replace(/^https?:\/\//, "").slice(0, 40)}`;
-    case "set_alarm": return `Set alarm for ${pad(i.hour)}:${pad(i.minute)}`;
-    case "set_timer": return `Start a ${Math.round(Number(i.seconds) / 60) || 1} min timer`;
-    case "add_calendar_event": return `Add "${str(i.title)}" to calendar`;
-    case "call": return `Call ${str(i.number)}`;
-    case "message": return `Text ${str(i.number)}`;
-    case "open_settings": return `Open ${str(i.page)} settings`;
-    case "device_status": return "Check the phone";
-    case "show_card": return `Pin "${str(i.title)}"`;
-    case "list_cards": return "Read pinned cards";
-    case "remove_card": return "Remove a card";
-    case "WebSearch": return `Search the web for "${str(i.query)}"`;
-    case "WebFetch": return `Read ${str(i.url).replace(/^https?:\/\//, "").slice(0, 40)}`;
-    default: return s.name.replace(/_/g, " ");
-  }
+/** [finished, in progress] labels. Short verbs only: never message bodies, typed text or tool JSON. */
+const LABELS: Record<string, (i: Record<string, unknown>) => [string, string]> = {
+  open_app: (i) => [`Opened ${str(i.app)}`, `Opening ${str(i.app)}`],
+  list_apps: () => ["Looked through your apps", "Looking through your apps"],
+  open_url: (i) => [`Opened ${host(i.url)}`, `Opening ${host(i.url)}`],
+  set_alarm: (i) => [`Set an alarm for ${pad(i.hour)}:${pad(i.minute)}`, `Setting an alarm for ${pad(i.hour)}:${pad(i.minute)}`],
+  set_timer: (i) => { const m = Math.round(Number(i.seconds) / 60) || 1; return [`Started a ${m} min timer`, `Starting a ${m} min timer`]; },
+  add_calendar_event: (i) => [`Added ${str(i.title)} to your calendar`, `Adding ${str(i.title)} to your calendar`],
+  call: (i) => [`Called ${str(i.to ?? i.number)}`, `Calling ${str(i.to ?? i.number)}`],
+  send_message: (i) => [`Messaged ${str(i.to)} on ${via(i.app)}`, `Messaging ${str(i.to)} on ${via(i.app)}`],
+  contacts_search: (i) => [`Found contact ${str(i.query)}`, `Looking for ${str(i.query)}`],
+  ask_user: () => ["Asked you first", "Waiting for your answer"],
+  screen: () => ["Read the screen", "Reading the screen"],
+  tap: (i) => (i.text ? [`Tapped ${str(i.text, 24)}`, `Tapping ${str(i.text, 24)}`] : ["Tapped the screen", "Tapping the screen"]),
+  type: () => ["Typed some text", "Typing"],
+  press: (i) => [`Pressed ${str(i.key)}`, `Pressing ${str(i.key)}`],
+  scroll: (i) => [`Scrolled ${str(i.direction)}`, `Scrolling ${str(i.direction)}`],
+  wait_for: () => ["Waited for the screen", "Waiting for the screen"],
+  remember: () => ["Saved that for later", "Saving that for later"],
+  recall: () => ["Checked what I know about you", "Checking what I know about you"],
+  forget: () => ["Forgot a saved fact", "Forgetting a saved fact"],
+  routine_add: (i) => [`Scheduled ${str(i.name)}`, `Scheduling ${str(i.name)}`],
+  routine_list: () => ["Checked your routines", "Checking your routines"],
+  routine_remove: () => ["Removed a routine", "Removing a routine"],
+  open_settings: (i) => [`Opened ${str(i.page)} settings`, `Opening ${str(i.page)} settings`],
+  device_status: () => ["Checked the phone", "Checking the phone"],
+  media: (i) => (!i.action || i.action === "status" ? ["Checked what is playing", "Checking what is playing"] : ["Controlled the music", "Controlling the music"]),
+  notifications: () => ["Read your notifications", "Reading your notifications"],
+  show_card: (i) => [`Pinned ${str(i.title)}`, `Pinning ${str(i.title)}`],
+  list_cards: () => ["Read pinned cards", "Reading pinned cards"],
+  remove_card: () => ["Removed a card", "Removing a card"],
+  WebSearch: (i) => [`Searched for ${str(i.query)}`, `Searching for ${str(i.query)}`],
+  WebFetch: (i) => [`Read ${host(i.url)}`, `Reading ${host(i.url)}`],
+};
+
+/** Human label for a tool call. `live` gives the in-progress form shown next to the spinner. */
+export function describe(s: Pick<Step, "name" | "input">, live = false): string {
+  const label = LABELS[s.name]?.(s.input ?? {}) ?? ["Used your phone", "Working on your phone"];
+  return label[live ? 1 : 0];
 }

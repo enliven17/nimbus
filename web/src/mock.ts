@@ -1,6 +1,7 @@
 /** Stand-in for the Kotlin bridge when the page runs in a desktop browser (vite dev).
  *  Query params: ?phase=fresh|login|ready, ?media=off|none */
 import type { Card, Media, OrbState, PhoneNotification, Provider } from "./native";
+import { answerConfirm, demoRun } from "./mockChat";
 import { sampleApps, sampleCards, sampleMedia, sampleNotifications, sampleProviders } from "./mockData";
 
 const emit = (type: string, payload: unknown) => setTimeout(() => window.__orb?.(type, payload), 0);
@@ -156,25 +157,12 @@ export const mockBridge = {
   ask: (prompt: string) => {
     const active = providers.find((p) => p.selected);
     if (active?.interactive) return emit("agent", { type: "terminal", command: `${active.id} "${prompt}"`, provider: active.id });
-    const agent = (e: object, ms: number) => later(ms, () => emit("agent", e));
     setState({ running: true });
-    agent({ type: "begin", prompt, provider: providers.find((p) => p.selected)?.id }, 0);
-    agent({ type: "start", session: "demo" }, 200);
-    agent({ type: "tool", id: "t1", name: "device_status", input: {} }, 700);
-    agent({ type: "tool_done", id: "t1", ok: true }, 1100);
-    agent({ type: "tool", id: "t2", name: "set_alarm", input: { hour: 7, minute: 30 } }, 1500);
-    agent({ type: "tool_done", id: "t2", ok: true }, 1900);
-    "Done. Your alarm is set for 7:30, and I pinned a reminder to your home screen.".split(" ").forEach((w, i) =>
-      agent({ type: "delta", text: (i ? " " : "") + w }, 2100 + i * 60),
-    );
-    later(3200, () => {
-      const when = new Date(Date.now() + 9 * 3600_000).toISOString();
-      cards = [{ id: "n" + Date.now(), kind: "reminder", title: "Alarm 7:30", when, icon: "alarm", time: Date.now() }, ...cards];
-      emit("cards", cards);
-      agent({ type: "done", ok: true, text: "", session: "demo", ms: 3200 }, 0);
-      setState({ running: false });
-    });
+    demoRun(prompt, emit, () => setState({ running: false }));
   },
+  confirmAnswer: (id: string, ok: boolean) => answerConfirm(id, ok),
+  dontAsk: () => false,
+  setDontAsk: () => {},
   cancel: () => emit("agent", { type: "done", ok: false, text: "Stopped" }),
   newChat: () => {},
   cards: () => JSON.stringify(cards),

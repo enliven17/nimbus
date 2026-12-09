@@ -25,6 +25,8 @@ import { albumTheme, resolveTheme } from "./lib/theme";
 import { useConnect } from "./lib/useConnect";
 import { native, on } from "./native";
 import type { Run } from "./run";
+import { toPlain } from "./lib/markdown";
+import { useChats } from "./components/chat/useChats";
 import { useApps, useBattery, useOrb, useSpeaking, type Login } from "./useOrb";
 
 const loadFeatures = () => import("./lib/motionFeatures").then((r) => r.default);
@@ -56,7 +58,7 @@ function useReadAloud(runs: Run[], enabled: boolean) {
     const last = runs[runs.length - 1];
     if (!last || last.status !== "done" || spoken.current === last) return;
     spoken.current = last;
-    if (enabled && last.text) native.speak(last.text);
+    if (enabled && last.text) native.speak(toPlain(last.text));
   }, [runs, enabled]);
 }
 
@@ -74,7 +76,7 @@ function useTerminalSignIn(login: Login, providers: { id: string; name: string }
 }
 
 export default function App() {
-  const { state, step, cards, runs, login, running, setLogin, reset } = useOrb();
+  const { state, step, cards, runs, login, running, setLogin, reset, load, answer } = useOrb();
   const conn = useConnect(state, login, setLogin);
   const apps = useApps();
   const prefs = usePrefs();
@@ -95,6 +97,7 @@ export default function App() {
   const [picker, setPicker] = useState(false);
   const bot = findBot(prefs.bot);
   const bar = useRef<PromptBarHandle>(null);
+  const chats = useChats(runs, running, prefs.bot, reset, load);
 
   const openTerminal = useCallback(() => {
     setDrawer(false);
@@ -175,10 +178,9 @@ export default function App() {
     if (id === getPrefs().bot) return;
     native.haptic("confirm");
     setPrefs({ bot: id });
-    native.newChat();
-    reset();
+    chats.fresh();
     toast(`New chat with ${findBot(id)?.name ?? APP_NAME}`);
-  }, [reset]);
+  }, [chats.fresh]);
 
   const setup = needsSetup(state);
   const covered = sheet || drawer || settings || terminal || picker;
@@ -215,7 +217,8 @@ export default function App() {
               {mountAgent && (
                 <AgentSheet open={sheet} runs={runs} speaking={speaking} onClose={() => setSheet(false)}
                   bot={bot} live={!settings && !terminal && !picker} onPickBot={() => setPicker(true)}
-                  onNewChat={() => { native.newChat(); reset(); native.haptic(); }} />
+                  onNewChat={() => { chats.fresh(); native.haptic(); }} chatId={chats.chatId} onOpenChat={chats.open}
+                  onAnswer={answer} onEdit={(t) => bar.current?.fill(t)} onRetry={ask} />
               )}
             </Suspense>
             <PromptBar ref={bar} apps={apps} running={running} placeholder={sheet ? "Ask a follow up" : undefined} onSubmit={ask} onStop={() => native.cancel()}
@@ -233,7 +236,7 @@ export default function App() {
         <Suspense fallback={null}>
           {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={target} signIn={signIn} command={termCommand} />}
         </Suspense>
-        <ConfirmCard />
+        <ConfirmCard hidden={sheet && !!lastRun?.confirms?.some((c) => c.state === "waiting")} onAnswer={answer} />
         <Toaster />
         <AnimatePresence>{splash && <Splash />}</AnimatePresence>
       </div>
