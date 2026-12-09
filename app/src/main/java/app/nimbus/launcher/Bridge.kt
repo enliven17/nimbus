@@ -81,6 +81,13 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
         return false
     }
     @JavascriptInterface fun audioStop() = Hub.audio.stop()
+    /** Pulls down the system notification shade, as swiping down on a home screen does. */
+    @JavascriptInterface fun expandNotifications() {
+        runCatching {
+            @Suppress("WrongConstant") val sb = activity.getSystemService("statusbar")
+            sb.javaClass.getMethod("expandNotificationsPanel").invoke(sb)
+        }
+    }
     @JavascriptInterface fun usage(force: Boolean) = Hub.usage.refresh(force)
     @JavascriptInterface fun media() = Hub.media.state().toString()
     @JavascriptInterface fun mediaRefresh() = Hub.media.refresh().let { }

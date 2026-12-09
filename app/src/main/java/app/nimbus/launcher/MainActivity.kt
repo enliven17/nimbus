@@ -31,7 +31,9 @@ class MainActivity : Activity() {
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .addPathHandler("/icon/") { path ->
-                Hub.apps.iconPng(path.removeSuffix(".png"))?.let {
+                val name = path.removeSuffix(".png")
+                val bytes = if (name.endsWith(".mono")) Hub.apps.monoPng(name.removeSuffix(".mono")) else Hub.apps.iconPng(name)
+                bytes?.let {
                     WebResourceResponse("image/png", null, ByteArrayInputStream(it)).apply {
                         responseHeaders = mapOf("Cache-Control" to "max-age=86400")
                     }
