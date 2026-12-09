@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import android.content.Context
 import android.content.Intent
@@ -28,7 +28,7 @@ object Hub {
     fun init(context: Context) {
         if (::linux.isInitialized) return
         val ctx = context.applicationContext
-        val prefs = ctx.getSharedPreferences("orb", Context.MODE_PRIVATE)
+        val prefs = ctx.getSharedPreferences("nimbus", Context.MODE_PRIVATE)
         linux = Linux(ctx)
         apps = Apps(ctx)
         cards = Cards(prefs) { emit("cards", it) }

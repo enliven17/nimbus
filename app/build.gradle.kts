@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "app.orb.launcher"
+    namespace = "app.nimbus.launcher"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "app.orb.launcher"
+        applicationId = "app.nimbus.launcher"
         minSdk = 29
         targetSdk = 35
         versionCode = 1

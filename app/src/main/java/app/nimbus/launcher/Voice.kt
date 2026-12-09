@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import android.content.Context
 import android.content.Intent

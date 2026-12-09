@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import android.content.SharedPreferences
 import org.json.JSONObject
@@ -12,7 +12,7 @@ object ClaudeProvider : Provider {
     override val installScript = "curl -fsSL https://claude.ai/install.sh -o /tmp/install.sh && bash /tmp/install.sh"
 
     private const val KEY_TOKEN = "claude_token"
-    private const val MCP_CONFIG = "/root/.orb/mcp.json"
+    private const val MCP_CONFIG = "/root/.nimbus/mcp.json"
 
     override fun isInstalled(linux: Linux) = linux.guestFile("root/.local/share/claude/versions").isDirectory
     override fun isConnected(linux: Linux, prefs: SharedPreferences) = prefs.getString(KEY_TOKEN, null) != null

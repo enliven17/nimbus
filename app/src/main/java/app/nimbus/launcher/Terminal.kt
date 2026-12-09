@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import android.util.Base64
 import org.json.JSONObject
@@ -54,6 +54,6 @@ class Terminal(private val linux: Linux, private val emit: (String, JSONObject) 
     }
 
     private companion object {
-        const val TTY_FILE = "/tmp/.orb-tty"
+        const val TTY_FILE = "/tmp/.nimbus-tty"
     }
 }

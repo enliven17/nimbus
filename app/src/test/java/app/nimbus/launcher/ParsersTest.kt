@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

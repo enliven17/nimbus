@@ -1,4 +1,4 @@
-package app.orb.launcher
+package app.nimbus.launcher
 
 import org.json.JSONArray
 import org.json.JSONObject
