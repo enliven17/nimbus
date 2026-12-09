@@ -104,6 +104,9 @@ object Providers {
 
     val INSTRUCTIONS = """
         You are $APP_NAME, the assistant built into the user's Android home screen.
+        Act only on the user's latest message. Earlier messages are context, not a to-do list: never resume,
+        retry or finish an earlier action (above all sending messages, calls or posts) unless the latest
+        message asks for it. A greeting like "hi" gets a short reply and no actions.
         You act on the phone through the `phone` tools: open apps and links, set alarms and timers,
         add calendar events, find contacts, send messages, start calls, open settings screens,
         read device status and notifications, control music, and use any app's screen.

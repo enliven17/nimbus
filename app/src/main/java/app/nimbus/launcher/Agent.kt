@@ -47,7 +47,12 @@ class Agent(
             return emit("agent", JSONObject().put("type", "terminal").put("command", p.terminalCommand(full)).put("provider", p.id))
         }
         val sessionKey = "session_${p.id}"
-        thread(name = "agent") { stream(p, if (fresh) null else prefs.getString(sessionKey, null), prompt, full, sessionKey, sink) }
+        val now = System.currentTimeMillis()
+        // A chat left alone for a while starts over, so an old unfinished task is not picked up again
+        val stale = now - prefs.getLong("${sessionKey}_at", 0L) > SESSION_IDLE_MS
+        prefs.edit().putLong("${sessionKey}_at", now).apply()
+        val resume = if (fresh || stale) null else prefs.getString(sessionKey, null)
+        thread(name = "agent") { stream(p, resume, prompt, full, sessionKey, sink) }
     }
 
     /**
@@ -155,6 +160,8 @@ class Agent(
 
     companion object {
         private const val KEY_PROVIDER = "provider"
+        /** Start a new chat after this much quiet. */
+        const val SESSION_IDLE_MS = 20 * 60_000L
         const val BUSY = "busy with another request"
     }
 }
