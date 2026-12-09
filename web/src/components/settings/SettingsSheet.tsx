@@ -1,7 +1,7 @@
-import { Bell, Home, SquareTerminal } from "lucide-react";
+import { Bell, Hand, Home, SquareTerminal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { APP_NAME } from "../../brand";
-import { useNotifications } from "../../lib/live";
+import { useNotifications, usePhoneControl } from "../../lib/live";
 import { setPrefs, usePrefs, type UsageView } from "../../lib/prefs";
 import type { Connect } from "../../lib/useConnect";
 import { native, type App, type InstallStep, type OrbState } from "../../native";
@@ -13,7 +13,10 @@ import Sheet from "../Sheet";
 import { findBot } from "../../lib/bots";
 import Appearance from "./Appearance";
 import Providers from "./Providers";
-import { Choice, Divider, Row, Section, SettingRow, Toggle } from "./ui";
+import { Choice, Divider, Row, Section, SettingRow } from "./ui";
+import VoiceSection from "./VoiceSection";
+import MemorySection from "./MemorySection";
+import RoutinesSection from "./RoutinesSection";
 import WidgetsSection from "./WidgetsSection";
 
 interface Props {
@@ -38,6 +41,7 @@ const USAGE: { id: UsageView; label: string }[] = [
 export default function SettingsSheet({ open, onClose, onTerminal, state, step, login, conn, apps, onPickBot }: Props) {
   const prefs = usePrefs();
   const { access } = useNotifications();
+  const control = usePhoneControl();
   const isDefault = open && native.isDefaultLauncher();
   const bot = findBot(prefs.bot);
   const claude = state.providers?.find((p) => p.selected)?.id === "claude";
@@ -65,13 +69,14 @@ export default function SettingsSheet({ open, onClose, onTerminal, state, step, 
             <Choice label="Claude usage" value={prefs.usage} options={USAGE} onChange={(usage) => setPrefs({ usage })} />
           </Section>
         )}
-        <Section title="Voice">
-          <SettingRow label="Read replies aloud">
-            <Toggle on={prefs.readAloud} label="Read replies aloud" onChange={(readAloud) => setPrefs({ readAloud })} />
-          </SettingRow>
-        </Section>
+        <VoiceSection open={open} />
+        <MemorySection />
+        <RoutinesSection />
         <Section title="Phone">
           <Row icon={<Bell className="h-[18px] w-[18px]" />} label="Notifications and music" value={access ? "On" : "Off"} onClick={() => native.mediaAccess()} />
+          <Divider />
+          <Row icon={<Hand className="h-[18px] w-[18px]" />} label="Phone control" value={control ? "On" : "Off"} onClick={() => native.openPhoneControl()} />
+          <p className="px-4 pb-3 text-[12px] leading-snug text-ink-soft">{`Lets ${APP_NAME} tap and type in your apps when you ask, like sending a message. Find ${APP_NAME} phone control in the list and turn it on.`}</p>
           <Divider />
           <Row icon={<Home className="h-[18px] w-[18px]" />} label="Default home app" value={isDefault ? APP_NAME : "Not set"} onClick={() => native.makeDefaultLauncher()} />
           <Divider />

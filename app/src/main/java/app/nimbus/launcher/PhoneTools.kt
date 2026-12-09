@@ -17,7 +17,12 @@ import java.time.ZonedDateTime
 class Tool(val name: String, val description: String, val schema: JSONObject, val run: (JSONObject) -> String)
 
 /** What the agent can do on the phone. Exposed to the AI CLI over MCP. */
-class PhoneTools(private val ctx: Context, private val apps: Apps, private val cards: Cards, private val media: () -> Media) {
+class PhoneTools(
+    private val ctx: Context, private val apps: Apps, private val cards: Cards, private val media: () -> Media,
+    private val memory: Memory, private val routines: () -> Routines,
+) {
+    private val screen = Screen(ctx)
+    private val messaging = Messaging(ctx, screen)
 
     val all: List<Tool> = listOf(
         Tool("list_apps", "List installed apps, optionally filtered by a name query.", schema(opt("query", "Part of an app name"))) { a ->
@@ -71,13 +76,75 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
             )
             "Calendar opened with '${a.getString("title")}', waiting for the user to save"
         },
-        Tool("call", "Open the dialer with a number ready to call.", schema(req("number", "Phone number"))) { a ->
-            start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(a.getString("number")))))
-            "Dialer opened for ${a.getString("number")}"
+        Tool("call", "Open the dialer with a number ready; the user presses call.", schema(req("to", "Contact name or phone number"))) { a ->
+            val to = a.getString("to")
+            val number = if (Messaging.isNumber(to)) to else messaging.search(to)?.let { found ->
+                found.firstOrNull { it.name.equals(to, true) }?.numbers?.firstOrNull() ?: found.singleOrNull()?.numbers?.firstOrNull()
+                    ?: return@Tool if (found.isEmpty()) "No contact matches \"$to\"" else "Several match: ${found.joinToString("; ") { it.name }}. Ask which one."
+            } ?: return@Tool messaging.searchText(to)
+            start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
+            "Dialer opened for $number. The user presses call."
         },
-        Tool("message", "Open the messages app with a text ready to send.", schema(req("number", "Phone number"), req("text", "Message"))) { a ->
-            start(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(a.getString("number")))).putExtra("sms_body", a.getString("text")))
-            "Message drafted to ${a.getString("number")}"
+        Tool(
+            "send_message",
+            "Send a text message to a contact or number through whatsapp, sms or telegram. Finds the contact, opens the chat with the " +
+                "text and taps Send when phone control is on, then says whether it was sent. Only use when the user asked to send exactly this.",
+            schema(req("app", "whatsapp, sms or telegram"), req("to", "Contact name or phone number"), req("text", "The message")),
+        ) { a -> messaging.send(a.getString("app"), a.getString("to"), a.getString("text")) },
+        Tool("contacts_search", "Find contacts by name; returns names and phone numbers.", schema(req("query", "Name or part of it"))) { a ->
+            messaging.searchText(a.getString("query"))
+        },
+        Tool(
+            "screen",
+            "Read what is on screen now: the app in front and a numbered list of visible items (text, type, tap/edit/scroll flags, " +
+                "center x,y). Use the numbers with tap, type and scroll. Needs phone control.",
+            schema(),
+        ) { _ -> screen.read() },
+        Tool(
+            "tap", "Tap an item on screen: by its number from screen, or by its visible text, or by x and y. Returns the new screen.",
+            schema(optInt("id", "Item number from screen"), opt("text", "Visible text or label to tap"), optInt("x", "Screen x"), optInt("y", "Screen y")),
+        ) { a -> screen.tap(a.optIntOrNull("id"), a.optString("text").ifBlank { null }, a.optIntOrNull("x"), a.optIntOrNull("y")) },
+        Tool(
+            "type", "Type text into a text field (replaces what is there): the item number from screen, or the focused field. Never for passwords.",
+            schema(req("text", "Text to type"), optInt("id", "Item number of the field")),
+        ) { a -> screen.type(a.optIntOrNull("id"), a.getString("text")) },
+        Tool("press", "Press a key: back, home, recents, notifications, or enter (submit the focused field).", schema(req("key", "back, home, recents, notifications or enter"))) { a ->
+            screen.press(a.getString("key"))
+        },
+        Tool("scroll", "Scroll the list on screen up or down.", schema(req("direction", "up or down"), optInt("id", "Item number of a scrollable list"))) { a ->
+            screen.scroll(a.getString("direction"), a.optIntOrNull("id"))
+        },
+        Tool("wait_for", "Wait until some text shows on screen (up to 30 seconds), then return the screen.",
+            schema(req("text", "Text to wait for"), optInt("seconds", "How long, default 10"))) { a ->
+            screen.waitFor(a.getString("text"), a.optInt("seconds", 10))
+        },
+        Tool(
+            "remember", "Save a lasting fact about the user (name, preferences, people, routines) for future chats. Only things the user told you " +
+                "or asked you to remember; never passwords, codes or card numbers.",
+            schema(req("fact", "One short fact, e.g. 'Ali is the user's brother'")),
+        ) { a ->
+            if (!memory.enabled()) "Memory is off in Settings, so nothing was saved."
+            else "Remembered (id ${memory.add(a.getString("fact")).id})"
+        },
+        Tool("recall", "Look up saved facts about the user.", schema(opt("query", "What to look for; empty lists the newest"))) { a ->
+            memory.recall(a.optString("query"), 15).joinToString("\n") { "${it.id}: ${it.text}" }.ifEmpty { "Nothing saved yet" }
+        },
+        Tool("forget", "Delete a saved fact by its id (from recall).", schema(req("id", "Fact id"))) { a ->
+            if (memory.remove(a.getString("id"))) "Forgotten" else "No fact with that id"
+        },
+        Tool(
+            "routine_add",
+            "Schedule a prompt to run by itself later, e.g. every morning summarize notifications. The result is pinned as a home card.",
+            schema(req("name", "Short name"), req("prompt", "What to do each time, written as a request"),
+                req("schedule", "daily HH:MM, weekdays HH:MM, every N hours, or once YYYY-MM-DDTHH:MM (local time)")),
+        ) { a ->
+            val r = routines().add(a.getString("name"), a.getString("prompt"), a.getString("schedule"))
+            val next = r.optLong("next", 0).takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDateTime().withSecond(0).withNano(0) }
+            "Routine added (id ${r.getString("id")}, ${r.getString("schedule")}, next run ${next ?: "never"})"
+        },
+        Tool("routine_list", "List scheduled routines.", schema()) { _ -> routines().all().toString() },
+        Tool("routine_remove", "Delete a scheduled routine by id.", schema(req("id", "Routine id"))) { a ->
+            if (routines().remove(a.getString("id"))) "Removed" else "No routine with that id"
         },
         Tool(
             "open_settings", "Open a settings screen: wifi, bluetooth, display, sound, battery, apps, location, notifications, or main.",
@@ -171,5 +238,7 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
         fun arr(name: String, desc: String, item: JSONObject) =
             Triple(name, JSONObject().put("type", "array").put("description", desc).put("items", item), false)
         fun opt(name: String, desc: String) = Triple(name, JSONObject().put("type", "string").put("description", desc), false)
+        fun optInt(name: String, desc: String) = Triple(name, JSONObject().put("type", "integer").put("description", desc), false)
+        fun JSONObject.optIntOrNull(key: String) = if (has(key) && !isNull(key)) runCatching { getInt(key) }.getOrNull() else null
     }
 }

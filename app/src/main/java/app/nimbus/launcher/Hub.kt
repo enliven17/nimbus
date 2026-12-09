@@ -17,6 +17,9 @@ object Hub {
     lateinit var media: Media
     lateinit var usage: Usage
     lateinit var audio: Audio
+    lateinit var wake: Wake
+    lateinit var memory: Memory
+    lateinit var routines: Routines
     private lateinit var tools: PhoneTools
     private lateinit var mcp: PhoneMcp
 
@@ -31,16 +34,20 @@ object Hub {
         if (::linux.isInitialized) return
         val ctx = context.applicationContext
         val prefs = ctx.getSharedPreferences("nimbus", Context.MODE_PRIVATE)
-        linux = Linux(ctx)
+        linux = Linux(ctx).also { it.ensureTzdata() }
         apps = Apps(ctx)
         cards = Cards(prefs) { emit("cards", it) }
         media = Media(ctx, ::emit)
-        audio = Audio(ctx, ::emit)
+        audio = Audio(ctx, ::emit) { wake.stopNow(); wake.update() }
         Notifs.init(ctx) { emit("notifications", it) }
         usage = Usage({ ClaudeProvider.token(prefs) }, ::emit)
-        voice = Voice(ctx, ::emit)
-        terminal = Terminal(linux, ::emit)
-        tools = PhoneTools(ctx, apps, cards) { media }
+        voice = Voice(ctx, ::emit) { wake.stopNow(); wake.update() }
+        wake = Wake(ctx, prefs, ::emit, micBusy = { voice.active || audio.running }) { assist(ctx) }
+        terminal = Terminal(linux, ::emit) { Providers.all.filter { it.isInstalled(linux) }.fold(emptyMap()) { acc, p -> acc + p.env(prefs) } }
+        memory = Memory({ prefs.getString("memory", null) }, { prefs.edit().putString("memory", it).apply() },
+            enabled = { prefs.getBoolean("memory_on", true) }) { emit("memory", memory.json()) }
+        routines = Routines(ctx, prefs, cards, { agent }) { emit("routines", it) }
+        tools = PhoneTools(ctx, apps, cards, { media }, memory) { routines }
         mcp = PhoneMcp(McpHandler({ tools.all })).also { it.start() }
         agent = Agent(
             linux, prefs,
@@ -50,8 +57,28 @@ object Hub {
             openUrl = { url ->
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
+            memory = { memory },
         )
+        routines.scheduleAll()
     }
+
+    /** The page should open voice listening as soon as it can: set by the assistant gesture or "Hey Nimbus". */
+    @Volatile private var assistPending = false
+
+    fun assist(ctx: Context) {
+        assistPending = true
+        emit("assist", "{}")
+        runCatching {
+            ctx.startActivity(Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(EXTRA_ASSIST, true))
+        }
+    }
+
+    fun requestAssist() { assistPending = true }
+
+    /** True once per request, so a late page load and a resume event never start listening twice. */
+    fun takeAssist() = assistPending.also { assistPending = false }
+
+    const val EXTRA_ASSIST = "assist"
 
     fun emit(type: String, payload: Any) {
         sink?.invoke(type, payload.toString())

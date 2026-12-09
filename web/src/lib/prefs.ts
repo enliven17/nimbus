@@ -26,6 +26,8 @@ export interface Prefs {
   folderNames: Record<string, string>;
   /** The notification access card stays hidden until this time. */
   accessCardHiddenUntil: number;
+  /** The phone control card stays hidden until this time. */
+  controlCardHiddenUntil: number;
   /** What to call the person; optional. */
   name: string;
   /** The soft "what should we call you" prompt was answered or dismissed. */
@@ -48,6 +50,7 @@ export const DEFAULT_PREFS: Prefs = {
   dock: [],
   folderNames: {},
   accessCardHiddenUntil: 0,
+  controlCardHiddenUntil: 0,
   name: "",
   nameAsked: false,
   bot: "default",
@@ -76,6 +79,7 @@ export function loadPrefs(raw: string | null): Prefs {
     dock: Array.isArray(data.dock) ? data.dock.filter((p): p is string => typeof p === "string").slice(0, 5) : [],
     folderNames: data.folderNames && typeof data.folderNames === "object" ? (data.folderNames as Record<string, string>) : {},
     accessCardHiddenUntil: typeof data.accessCardHiddenUntil === "number" ? data.accessCardHiddenUntil : 0,
+    controlCardHiddenUntil: typeof data.controlCardHiddenUntil === "number" ? data.controlCardHiddenUntil : 0,
     name: typeof data.name === "string" ? data.name.slice(0, 40) : "",
     nameAsked: data.nameAsked === true,
     bot: typeof data.bot === "string" && findBot(data.bot) ? data.bot : "default",

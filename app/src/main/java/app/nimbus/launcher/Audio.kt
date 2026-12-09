@@ -13,10 +13,11 @@ import kotlin.math.min
  * Loudness of what the phone is playing, in three bands, for backgrounds that move with the music.
  * Uses the output mix (session 0), which needs the microphone permission even though nothing is recorded.
  */
-class Audio(private val ctx: Context, private val emit: (String, JSONObject) -> Unit) {
+class Audio(private val ctx: Context, private val emit: (String, JSONObject) -> Unit, private val changed: () -> Unit = {}) {
     private var viz: Visualizer? = null
     private var smooth = FloatArray(3)
 
+    val running get() = viz != null
     val allowed get() = ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     @Synchronized
@@ -30,17 +31,20 @@ class Audio(private val ctx: Context, private val emit: (String, JSONObject) -> 
                 override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, rate: Int) {}
                 override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, rate: Int) { fft?.let { send(bands(it)) } }
             }, min(Visualizer.getMaxCaptureRate(), 20_000), false, true)
-            v.enabled = true
             viz = v
+            changed()
+            v.enabled = true
             true
         }.getOrDefault(false)
     }
 
     @Synchronized
     fun stop() {
-        viz?.runCatching { enabled = false; release() }
+        val v = viz ?: return
+        v.runCatching { enabled = false; release() }
         viz = null
         smooth = FloatArray(3)
+        changed()
     }
 
     private fun send(b: FloatArray) {

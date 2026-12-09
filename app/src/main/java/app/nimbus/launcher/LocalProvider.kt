@@ -40,11 +40,14 @@ object LocalProvider : Provider {
     private const val HISTORY_TURNS = 4
 
     /** Short commands only: the full tool list costs a small model seconds of prompt reading. */
-    private val SKIP_TOOLS = setOf("list_cards", "remove_card")
+    private val SKIP_TOOLS = setOf("list_cards", "remove_card", "wait_for", "forget", "routine_list", "routine_remove")
 
     private val SYSTEM = """
         You are $APP_NAME, the assistant on the user's Android phone. You act through the tools.
         When the user asks for something a tool does, call the tool, then confirm in one short sentence.
+        To message someone use send_message. In other apps: open_app, then screen, then tap or type, then check the result.
+        Ask before sending, posting, paying, deleting or calling, unless the user asked for exactly that.
+        Never type passwords. Use remember only for lasting facts the user tells you; never secrets.
         Otherwise answer in one or two short sentences. Plain text, no markdown.
     """.trimIndent()
 
@@ -116,7 +119,11 @@ object LocalProvider : Provider {
     }
 
     /** One question, answered on a background thread with the same events the CLI providers produce. */
-    fun ask(linux: Linux, tools: List<Tool>, prompt: String, fresh: Boolean, emit: (JSONObject) -> Unit) {
+    fun ask(
+        linux: Linux, tools: List<Tool>, prompt: String, fresh: Boolean,
+        memory: String = "", headless: Boolean = false, sink: (JSONObject) -> Unit,
+    ) {
+        val emit = sink
         if (!running.compareAndSet(false, true)) return
         cancelled = false
         if (fresh) forget()
@@ -124,8 +131,9 @@ object LocalProvider : Provider {
         thread(name = "agent-local") {
             val started = System.currentTimeMillis()
             try {
-                val answer = loop(linux, tools.filter { it.name !in SKIP_TOOLS }, prompt, emit)
-                synchronized(history) {
+                val answer = loop(linux, tools.filter { it.name !in SKIP_TOOLS }, prompt, memory, headless, emit)
+                // A routine run stays out of the user's conversation
+                if (!headless) synchronized(history) {
                     history.addLast(prompt to answer)
                     while (history.size > HISTORY_TURNS) history.removeFirst()
                 }
@@ -140,7 +148,7 @@ object LocalProvider : Provider {
         }
     }
 
-    private fun loop(linux: Linux, tools: List<Tool>, prompt: String, emit: (JSONObject) -> Unit): String {
+    private fun loop(linux: Linux, tools: List<Tool>, prompt: String, memory: String, headless: Boolean, emit: (JSONObject) -> Unit): String {
         if (!isAlive()) {
             emit(JSONObject().put("type", "log").put("text", "Loading the offline model"))
             val t = System.currentTimeMillis()
@@ -148,7 +156,8 @@ object LocalProvider : Provider {
             emit(JSONObject().put("type", "log").put("text", "Model loaded in %.1f s".format((System.currentTimeMillis() - t) / 1000.0)))
         } else ensureServer(linux)
         val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("EEE yyyy-MM-dd HH:mm"))
-        val messages = LocalChat.messages(SYSTEM, synchronized(history) { history.toList() }, "[$now] $prompt")
+        val past = if (headless) emptyList() else synchronized(history) { history.toList() }
+        val messages = LocalChat.messages(SYSTEM + memory.trimEnd().let { if (it.isEmpty()) "" else "\n\n" + it }, past, "[$now] $prompt")
         val toolSpecs = LocalChat.tools(tools)
         val answer = StringBuilder()
         repeat(MAX_STEPS) {

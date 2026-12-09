@@ -12,6 +12,7 @@ class Agent(
     private val tools: () -> List<Tool>,
     private val emit: (String, JSONObject) -> Unit,
     private val openUrl: (String) -> Unit,
+    private val memory: () -> Memory,
 ) {
     @Volatile private var run: Process? = null
     @Volatile private var login: LoginSession? = null
@@ -38,43 +39,73 @@ class Agent(
         val p = provider
         if (p == null || !isConnected) return emit("agent", JSONObject().put("type", "error").put("text", "Connect an AI first"))
         if (isRunning) return
-        if (p === LocalProvider) return LocalProvider.ask(linux, tools(), prompt, fresh) { emit("agent", it) }
+        val sink = { e: JSONObject -> emit("agent", e) }
+        if (p === LocalProvider) return LocalProvider.ask(linux, tools(), prompt, fresh, memory().prefix(prompt), sink = sink)
         p.prepare(linux, mcpUrl())
+        val full = memory().prefix(prompt) + prompt
         if (p is CliProvider && p.interactive) {
-            return emit("agent", JSONObject().put("type", "terminal").put("command", p.terminalCommand(prompt)).put("provider", p.id))
+            return emit("agent", JSONObject().put("type", "terminal").put("command", p.terminalCommand(full)).put("provider", p.id))
         }
         val sessionKey = "session_${p.id}"
-        val session = if (fresh) null else prefs.getString(sessionKey, null)
+        thread(name = "agent") { stream(p, if (fresh) null else prefs.getString(sessionKey, null), prompt, full, sessionKey, sink) }
+    }
 
-        thread(name = "agent") {
-            val proc = linux.start(p.command(session, prompt), p.env(prefs))
-            run = proc
-            emit("agent", JSONObject().put("type", "begin").put("prompt", prompt).put("provider", p.id))
-            var finished = false
-            try {
-                proc.outputStream.use { if (p.promptOnStdin) it.write(prompt.toByteArray()) }
-                proc.inputStream.bufferedReader().forEachLine { line ->
-                    p.parse(line).forEach { e ->
-                        when (e.optString("type")) {
-                            "start" -> e.optString("session").takeIf { it.isNotEmpty() }?.let { prefs.edit().putString(sessionKey, it).apply() }
-                            "done" -> {
-                                finished = true
-                                e.optString("session").takeIf { it.isNotEmpty() }?.let { prefs.edit().putString(sessionKey, it).apply() }
-                            }
-                        }
-                        emit("agent", e)
-                    }
-                }
-                val rc = proc.waitFor()
-                // Plain-text CLIs have no result event: a clean exit is the end of the answer
-                if (!finished) emit("agent", JSONObject().put("type", "done").put("ok", rc == 0)
-                    .put("text", when (rc) { 0 -> ""; 143, 137 -> "Stopped"; else -> "Agent exited ($rc)" }))
-            } catch (e: Exception) {
-                emit("agent", JSONObject().put("type", "done").put("ok", false).put("text", e.message ?: "Agent failed"))
-            } finally {
-                run = null
+    /**
+     * One prompt with nobody watching (routines): a fresh session that leaves the user's chat alone.
+     * Returns why it could not start, or null once started; [done] gets the final answer.
+     */
+    fun runHeadless(prompt: String, done: (Boolean, String) -> Unit): String? {
+        val p = provider
+        if (p == null || !isConnected) return "no AI is connected"
+        if (isRunning) return BUSY
+        if (p is CliProvider && p.interactive) return "${p.name} only runs in the terminal"
+        val out = StringBuilder()
+        val sink = { e: JSONObject ->
+            when (e.optString("type")) {
+                "delta" -> out.append(e.optString("text"))
+                "done" -> done(e.optBoolean("ok"), e.optString("text").ifBlank { out.toString() }.trim())
             }
         }
+        if (p === LocalProvider) {
+            LocalProvider.ask(linux, tools(), prompt, fresh = false, memory = memory().prefix(prompt), headless = true, sink = sink)
+            return null
+        }
+        p.prepare(linux, mcpUrl())
+        thread(name = "agent-routine") { stream(p, null, prompt, memory().prefix(prompt) + prompt, null, sink) }
+        return null
+    }
+
+    /** Runs one CLI turn, turning its output into events; [sessionKey] null keeps the session out of the user's chat. */
+    private fun stream(p: Provider, session: String?, shown: String, prompt: String, sessionKey: String?, sink: (JSONObject) -> Unit) {
+        val proc = linux.start(p.command(session, prompt), p.env(prefs))
+        run = proc
+        sink(JSONObject().put("type", "begin").put("prompt", shown).put("provider", p.id))
+        var finished = false
+        try {
+            proc.outputStream.use { if (p.promptOnStdin) it.write(prompt.toByteArray()) }
+            proc.inputStream.bufferedReader().forEachLine { line ->
+                p.parse(line).forEach { e ->
+                    when (e.optString("type")) {
+                        "start" -> saveSession(sessionKey, e)
+                        "done" -> { finished = true; saveSession(sessionKey, e) }
+                    }
+                    sink(e)
+                }
+            }
+            val rc = proc.waitFor()
+            // Plain-text CLIs have no result event: a clean exit is the end of the answer
+            if (!finished) sink(JSONObject().put("type", "done").put("ok", rc == 0)
+                .put("text", when (rc) { 0 -> ""; 143, 137 -> "Stopped"; else -> "Agent exited ($rc)" }))
+        } catch (e: Exception) {
+            if (!finished) sink(JSONObject().put("type", "done").put("ok", false).put("text", e.message ?: "Agent failed"))
+        } finally {
+            run = null
+        }
+    }
+
+    private fun saveSession(key: String?, e: JSONObject) {
+        if (key == null) return
+        e.optString("session").takeIf { it.isNotEmpty() }?.let { prefs.edit().putString(key, it).apply() }
     }
 
     fun cancel() {
@@ -124,5 +155,6 @@ class Agent(
 
     companion object {
         private const val KEY_PROVIDER = "provider"
+        const val BUSY = "busy with another request"
     }
 }

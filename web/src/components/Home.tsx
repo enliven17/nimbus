@@ -9,6 +9,7 @@ import { native, type App, type Card } from "../native";
 import { useNow } from "../useOrb";
 import CardView from "./cards/CardView";
 import AccessCard from "./home/AccessCard";
+import ControlCard from "./home/ControlCard";
 import Dock from "./home/Dock";
 import Headline from "./home/Headline";
 import { cardIcon, timeAgo } from "./icons";
@@ -78,6 +79,7 @@ export default function Home(p: Props) {
 
         <m.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.1 }} className="glass space-y-2 rounded-[30px] p-2">
           <AccessCard />
+          <ControlCard />
           <Widgets now={now} running={p.running} failed={p.failed} steps={p.steps} claude={p.claude} onOpenRun={p.onOpenRun} onAsk={p.onAsk} onTerminal={p.onTerminal} />
           {p.cards.length > 0 && <CardGrid cards={p.cards} now={now.getTime()} />}
           {/* stays reachable above the prompt bar while the widgets scroll */}

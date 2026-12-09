@@ -18,11 +18,23 @@ class Linux(ctx: Context) {
 
     val isReady get() = readyMarker.exists()
 
+    /** Zone name when the guest has tzdata (Node/ICU tools need names for local time), else a fixed offset. */
+    private fun tz(): String {
+        val id = java.util.TimeZone.getDefault().id
+        return if (guestFile("usr/share/zoneinfo/$id").exists()) id else posixTz()
+    }
+
+    /** Older installs predate tzdata in the base packages: add it once, in the background. */
+    fun ensureTzdata() {
+        if (!isReady || guestFile("usr/share/zoneinfo").exists()) return
+        kotlin.concurrent.thread(name = "tzdata") { runCatching { sh("apk add -q tzdata") } }
+    }
+
     fun command(args: List<String>, env: Map<String, String> = emptyMap()): List<String> = listOf(
         "$lib/libproot.so", "--kill-on-exit", "--link2symlink", "-0",
         "-r", root.path, "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
         "/usr/bin/env", "-i",
-        "HOME=/root", "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=/tmp",
+        "HOME=/root", "TERM=xterm-256color", "LANG=C.UTF-8", "TMPDIR=/tmp", "TZ=${tz()}",
         "PATH=/root/.local/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "USE_BUILTIN_RIPGREP=0", "DISABLE_AUTOUPDATER=1", "NO_BROWSER=true",
     ) + env.map { "${it.key}=${it.value}" } + args
@@ -67,7 +79,7 @@ class Linux(ctx: Context) {
         guestFile("etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
 
         onStep("packages", null, null)
-        val pkgs = "bash curl git nano less ncurses libgcc libstdc++ ripgrep ca-certificates util-linux-misc"
+        val pkgs = "bash curl git nano less ncurses libgcc libstdc++ ripgrep ca-certificates util-linux-misc tzdata"
         check(sh("apk add --no-progress $pkgs") { onStep("packages", null, it) } == 0) { "Package install failed" }
 
         readyMarker.writeText(System.currentTimeMillis().toString())
@@ -111,4 +123,16 @@ class Linux(ctx: Context) {
         const val ALPINE_BRANCH = "3.25"
         const val ALPINE_VERSION = "3.25.0"
     }
+}
+
+/** The phone's current UTC offset as a POSIX TZ string ("<+03>-3"); the guest has no tzdata, so no zone names. */
+fun posixTz(offsetMs: Int = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())): String {
+    val total = offsetMs / 60_000
+    val sign = if (total >= 0) "+" else "-"
+    val h = kotlin.math.abs(total) / 60
+    val m = kotlin.math.abs(total) % 60
+    val label = "%s%02d%s".format(sign, h, if (m != 0) "%02d".format(m) else "")
+    // POSIX counts hours west of UTC, so the sign flips
+    val posix = (if (total > 0) "-" else "") + h + (if (m != 0) ":%02d".format(m) else "")
+    return "<$label>$posix"
 }

@@ -35,6 +35,9 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
+    // "Hey Nimbus" offline keyword spotting; JNA must be the Android aar, which carries its .so files
+    implementation("com.alphacephei:vosk-android:0.3.75") { exclude(group = "net.java.dev.jna") }
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

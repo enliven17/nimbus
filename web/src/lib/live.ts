@@ -1,6 +1,7 @@
 /** Live phone data pushed by native, each kept in one shared store so many widgets cost one listener. */
 import { useEffect, useSyncExternalStore } from "react";
-import { native, on, type AudioLevels, type Media, type PhoneNotification, type Usage } from "../native";
+import { native, on, type AudioLevels, type Media, type MemoryState, type PhoneNotification, type Routine, type Usage } from "../native";
+import { setPrefs } from "./prefs";
 
 function store<T>(initial: () => T) {
   let value: T | undefined;
@@ -61,3 +62,31 @@ export const audioLevels: { current: AudioLevels } = { current: { bass: 0, mid: 
 on("audio", (a: AudioLevels) => {
   audioLevels.current = a;
 });
+
+/** Phone control (the accessibility service): rechecked on return from system settings. */
+const controlStore = store<boolean>(() => safe(native.phoneControl, false));
+on("resume", () => controlStore.set(safe(native.phoneControl, false)));
+// The agent needed it while it was off: bring the card back
+on("control", () => setPrefs({ controlCardHiddenUntil: 0 }));
+// A tool needed contacts: ask right away, the user is usually looking at Nimbus
+on("permission", (p: { name?: string }) => p.name === "contacts" && native.requestContacts());
+
+export function usePhoneControl() {
+  return useSyncExternalStore(controlStore.subscribe, controlStore.get);
+}
+
+const memoryStore = store<MemoryState>(() => safe(native.memory, { on: false, facts: [] }));
+on("memory", (m: MemoryState) => memoryStore.set(m));
+
+export function useMemory() {
+  return useSyncExternalStore(memoryStore.subscribe, memoryStore.get);
+}
+
+const routineStore = store<Routine[]>(() => safe(native.routines, []));
+on("routines", (r: Routine[]) => routineStore.set(r));
+// Next run times move as time passes
+on("resume", () => routineStore.set(safe(native.routines, [])));
+
+export function useRoutines() {
+  return useSyncExternalStore(routineStore.subscribe, routineStore.get);
+}

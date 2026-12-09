@@ -121,6 +121,29 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     @JavascriptInterface fun cards() = Hub.cards.all().toString()
     @JavascriptInterface fun removeCard(id: String) = Hub.cards.remove(id)
 
+    @JavascriptInterface fun phoneControl() = PhoneControl.enabled(activity)
+    @JavascriptInterface fun openPhoneControl() = start(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    @JavascriptInterface fun requestContacts() {
+        if (activity.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) return
+        activity.runOnUiThread { activity.requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQ_CONTACTS) }
+    }
+
+    @JavascriptInterface fun memory() = Hub.memory.json().toString()
+    @JavascriptInterface fun forgetFact(id: String) = Hub.memory.remove(id)
+    @JavascriptInterface fun clearMemory() = Hub.memory.clear()
+    @JavascriptInterface fun setMemoryOn(on: Boolean) {
+        activity.getSharedPreferences("nimbus", android.content.Context.MODE_PRIVATE).edit().putBoolean("memory_on", on).apply()
+        Hub.emit("memory", Hub.memory.json())
+    }
+
+    @JavascriptInterface fun routines() = Hub.routines.all().toString()
+    /** Returns "" when added, else what was wrong. */
+    @JavascriptInterface fun addRoutine(name: String, prompt: String, schedule: String): String =
+        runCatching { Hub.routines.add(name, prompt, schedule); "" }.getOrElse { it.message ?: "Couldn't add it" }
+    @JavascriptInterface fun removeRoutine(id: String) = Hub.routines.remove(id)
+    @JavascriptInterface fun pauseRoutine(id: String, paused: Boolean) { Hub.routines.setPaused(id, paused) }
+    @JavascriptInterface fun runRoutine(id: String) { Hub.routines.runNow(id) }
+
     @JavascriptInterface fun battery() = Battery.read(activity).toString()
 
     @JavascriptInterface fun isDefaultLauncher(): Boolean =
@@ -132,6 +155,28 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
             runCatching { activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), 1) }
                 .onFailure { start(Intent(Settings.ACTION_HOME_SETTINGS)) }
         }
+    }
+
+    /** True once after the assistant gesture or "Hey Nimbus": the page should start listening. */
+    @JavascriptInterface fun takeAssist() = Hub.takeAssist()
+
+    @JavascriptInterface fun isAssistant(): Boolean =
+        activity.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+
+    /** The assistant role can't be requested from an app, so open the system's chooser for it. */
+    @JavascriptInterface fun openAssistantSettings() = activity.runOnUiThread {
+        runCatching { activity.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+            .onFailure { start(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+    }
+
+    @JavascriptInterface fun wakeState() = Hub.wake.state().toString()
+    @JavascriptInterface fun setWake(on: Boolean) {
+        val mic = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!on || mic) return Hub.wake.setEnabled(on)
+        // The charging notification needs this on Android 13+; asked together so it is one prompt
+        val perms = if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS)
+        else arrayOf(Manifest.permission.RECORD_AUDIO)
+        activity.runOnUiThread { activity.requestPermissions(perms, REQ_WAKE) }
     }
 
     @JavascriptInterface fun haptic(kind: String) = web.post {
@@ -152,5 +197,7 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     companion object {
         const val REQ_MIC = 7
         const val REQ_AUDIO = 8
+        const val REQ_WAKE = 9
+        const val REQ_CONTACTS = 10
     }
 }

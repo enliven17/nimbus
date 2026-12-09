@@ -138,6 +138,40 @@ export type VoiceEvent =
   | { type: "level"; level: number }
   | { type: "partial" | "final" | "error"; text: string };
 
+export interface WakeState {
+  enabled: boolean;
+  /** The speech model is downloaded. */
+  ready: boolean;
+  /** Download percent while it runs. */
+  progress: number | null;
+  error: string | null;
+  listening: boolean;
+}
+
+export interface MemoryFact {
+  id: string;
+  text: string;
+  time: number;
+}
+
+export interface MemoryState {
+  on: boolean;
+  facts: MemoryFact[];
+}
+
+export interface Routine {
+  id: string;
+  name: string;
+  prompt: string;
+  /** "daily HH:MM", "weekdays HH:MM", "every Nh" or "once YYYY-MM-DDTHH:MM". */
+  schedule: string;
+  paused: boolean;
+  /** Epoch ms of the next run, null when paused or finished. */
+  next: number | null;
+  lastRun?: number;
+  lastResult?: string;
+}
+
 export type TermEvent = { type: "data"; data: string } | { type: "exit"; code: number };
 
 interface Bridge {
@@ -192,8 +226,27 @@ interface Bridge {
   isDefaultLauncher(): boolean;
   makeDefaultLauncher(): void;
   haptic(kind: string): void;
+  /** Newer builds: true once after the assistant gesture or "Hey Nimbus". */
+  takeAssist?(): boolean;
+  isAssistant?(): boolean;
+  openAssistantSettings?(): void;
+  wakeState?(): string;
+  setWake?(on: boolean): void;
   /** Not in every build; tells Android whether status bar icons should be light. */
   statusBar?(dark: boolean): void;
+  phoneControl?(): boolean;
+  openPhoneControl?(): void;
+  requestContacts?(): void;
+  memory?(): string;
+  forgetFact?(id: string): boolean;
+  clearMemory?(): void;
+  setMemoryOn?(on: boolean): void;
+  routines?(): string;
+  /** "" when added, else what was wrong. */
+  addRoutine?(name: string, prompt: string, schedule: string): string;
+  removeRoutine?(id: string): boolean;
+  pauseRoutine?(id: string, paused: boolean): void;
+  runRoutine?(id: string): void;
 }
 
 declare global {
@@ -272,5 +325,22 @@ export const native = {
   makeDefaultLauncher: () => bridge.makeDefaultLauncher(),
   haptic: (kind: "tick" | "confirm" | "reject" | "long" = "tick") => bridge.haptic(kind),
   statusBar: (dark: boolean) => bridge.statusBar?.(dark),
+  takeAssist: () => bridge.takeAssist?.() ?? false,
+  isAssistant: () => bridge.isAssistant?.() ?? false,
+  openAssistantSettings: () => bridge.openAssistantSettings?.(),
+  wakeState: (): WakeState | null => (bridge.wakeState ? parse<WakeState>(bridge.wakeState()) : null),
+  setWake: (on: boolean) => bridge.setWake?.(on),
+  phoneControl: () => bridge.phoneControl?.() ?? false,
+  openPhoneControl: () => bridge.openPhoneControl?.(),
+  requestContacts: () => bridge.requestContacts?.(),
+  memory: (): MemoryState => (bridge.memory ? parse<MemoryState>(bridge.memory()) : { on: false, facts: [] }),
+  forgetFact: (id: string) => bridge.forgetFact?.(id),
+  clearMemory: () => bridge.clearMemory?.(),
+  setMemoryOn: (on: boolean) => bridge.setMemoryOn?.(on),
+  routines: (): Routine[] => (bridge.routines ? parse<Routine[]>(bridge.routines()) : []),
+  addRoutine: (name: string, prompt: string, schedule: string) => bridge.addRoutine?.(name, prompt, schedule) ?? "Not available in this build",
+  removeRoutine: (id: string) => bridge.removeRoutine?.(id),
+  pauseRoutine: (id: string, paused: boolean) => bridge.pauseRoutine?.(id, paused),
+  runRoutine: (id: string) => bridge.runRoutine?.(id),
   iconUrl: (pkg: string) => (isDevice ? `/icon/${pkg}.png` : ""),
 };

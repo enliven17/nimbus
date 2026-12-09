@@ -28,6 +28,7 @@ class MainActivity : Activity() {
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         Hub.init(this)
+        if (isAssist(intent)) Hub.requestAssist()
         window.setDecorFitsSystemWindows(false)
 
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
@@ -97,6 +98,9 @@ class MainActivity : Activity() {
         web.requestApplyInsets()
         Hub.media.refresh()
         if (battery == null) battery = Battery.watch(this) { send("battery", it.toString()) }
+        Hub.wake.homeVisible = true
+        // The page takes it with takeAssist(); a page still loading asks on its own at start
+        send("assist", "{}")
     }
 
     // The page stops its animation loops while we are behind another app
@@ -104,6 +108,7 @@ class MainActivity : Activity() {
         send("pause", "{}")
         closeKeyboard()
         Hub.audio.stop()
+        Hub.wake.homeVisible = false
         battery?.let { unregisterReceiver(it) }
         battery = null
         // Freeze the page's timers and rendering while another app is in front; this is most of the idle battery cost
@@ -127,6 +132,11 @@ class MainActivity : Activity() {
             if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.audio.start()
             return
         }
+        if (requestCode == Bridge.REQ_WAKE) {
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.wake.setEnabled(true)
+            else send("wake", Hub.wake.state().put("error", "Microphone permission needed").toString())
+            return
+        }
         if (requestCode != Bridge.REQ_MIC) return
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.voice.listen(null)
         else send("voice", """{"type":"error","text":"Microphone permission needed"}""")
@@ -136,7 +146,14 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         // Home pressed while we are already in front: close whatever is open
         if (intent.hasCategory(Intent.CATEGORY_HOME)) send("home", "{}")
+        if (isAssist(intent)) {
+            Hub.requestAssist()
+            send("assist", "{}")
+        }
     }
+
+    private fun isAssist(i: Intent?) = i != null &&
+        (i.action == Intent.ACTION_ASSIST || i.action == Intent.ACTION_VOICE_COMMAND || i.getBooleanExtra(Hub.EXTRA_ASSIST, false))
 
     @Deprecated("Launcher handles back itself")
     override fun onBackPressed() = send("back", "{}")

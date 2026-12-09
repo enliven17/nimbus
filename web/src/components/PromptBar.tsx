@@ -14,6 +14,8 @@ import type { Bot } from "../lib/bots";
 export interface PromptBarHandle {
   focus: () => void;
   blur: () => void;
+  /** Starts voice input, as the mic button does. */
+  listen: () => void;
 }
 
 interface Props {
@@ -36,8 +38,6 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const orb = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => input.current?.focus(), blur: () => input.current?.blur() }));
-
   const matches = useMemo(() => matchApps(apps ?? [], text), [apps, text]);
 
   const open = (app: App) => {
@@ -60,6 +60,11 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
   };
 
   const voice = useVoice({ onPartial: setText, onFinal: submit, levelTarget: orb });
+  useImperativeHandle(ref, () => ({
+    focus: () => input.current?.focus(),
+    blur: () => input.current?.blur(),
+    listen: () => { if (voice.available && !voice.listening) voice.start(); },
+  }));
   const mic = usePress({
     onTap: () => (voice.listening ? voice.stop() : voice.start()),
     onLong: voice.start,

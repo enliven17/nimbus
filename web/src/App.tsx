@@ -133,6 +133,22 @@ export default function App() {
     };
   }, []);
 
+  // The assistant gesture or "Hey Nimbus": show home and start listening
+  const setupNow = needsSetup(state);
+  useEffect(() => {
+    if (setupNow) return;
+    const go = () => {
+      if (!native.takeAssist()) return;
+      setPicker(false);
+      setTerminal(false);
+      setSettings(false);
+      setDrawer(false);
+      bar.current?.listen();
+    };
+    go();
+    return on("assist", go);
+  }, [setupNow]);
+
   const interactive = !!state.providers?.find((p) => p.selected)?.interactive;
   const ask = useCallback((text: string) => {
     native.stopSpeaking();

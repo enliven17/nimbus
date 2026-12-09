@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="media_access">Music controls on your home screen</string>
+    <string name="phone_control">Nimbus phone control</string>
+    <string name="phone_control_desc">Lets Nimbus read the screen, tap and type for you when you ask it to do something on your phone, like sending a message. It only acts when you ask, and never types passwords.</string>
 </resources>

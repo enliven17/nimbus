@@ -148,4 +148,11 @@ class ParsersTest {
         val tree = ProcessTree.descendants(10, mapOf(11 to 10, 12 to 10, 13 to 11, 20 to 1))
         assertEquals(listOf(11, 12, 13), tree)
     }
+
+    @Test fun posixTimeZone() {
+        assertEquals("<+03>-3", posixTz(3 * 3600_000))
+        assertEquals("<+0530>-5:30", posixTz(330 * 60_000))
+        assertEquals("<-05>5", posixTz(-5 * 3600_000))
+        assertEquals("<+00>0", posixTz(0))
+    }
 }
