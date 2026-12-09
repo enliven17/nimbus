@@ -1,0 +1,72 @@
+package app.orb.launcher
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ParsersTest {
+    @Test fun init_starts_session() {
+        val e = StreamParser.parse("""{"type":"system","subtype":"init","session_id":"abc"}""").single()
+        assertEquals("start", e.getString("type"))
+        assertEquals("abc", e.getString("session"))
+    }
+
+    @Test fun text_delta_streams() {
+        val e = StreamParser.parse("""{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}}""").single()
+        assertEquals("delta", e.getString("type"))
+        assertEquals("Hi", e.getString("text"))
+    }
+
+    @Test fun assistant_keeps_only_tool_calls() {
+        val line = """{"type":"assistant","message":{"content":[{"type":"text","text":"x"},{"type":"tool_use","id":"t1","name":"mcp__phone__open_app","input":{"app":"Maps"}}]}}"""
+        val e = StreamParser.parse(line).single()
+        assertEquals("tool", e.getString("type"))
+        assertEquals("open_app", e.getString("name"))
+        assertEquals("Maps", e.getJSONObject("input").getString("app"))
+    }
+
+    @Test fun tool_result_and_result() {
+        val r = StreamParser.parse("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true}]}}""").single()
+        assertEquals(false, r.getBoolean("ok"))
+        val d = StreamParser.parse("""{"type":"result","subtype":"success","is_error":false,"result":"Done","session_id":"s","duration_ms":12}""").single()
+        assertEquals("done", d.getString("type"))
+        assertTrue(d.getBoolean("ok"))
+        assertEquals("Done", d.getString("text"))
+    }
+
+    @Test fun non_json_is_log_and_blank_is_nothing() {
+        assertEquals("log", StreamParser.parse("Error: boom").single().getString("type"))
+        assertTrue(StreamParser.parse("   ").isEmpty())
+    }
+
+    @Test fun login_url_from_osc8_and_token() {
+        val raw = "\u001B]8;id=x;https://claude.ai/oauth/authorize?code=1&x=2\u0007https://claude.ai/oauth/authorize?code=1\u001B]8;;\u0007"
+        assertEquals("https://claude.ai/oauth/authorize?code=1&x=2", LoginParser.url(raw))
+        assertNull(LoginParser.token(raw))
+        val tok = "Your token: \u001B[1msk-ant-oat01-AbCdEf_123-xyzXYZ0123456789\u001B[0m\r\n"
+        assertEquals("sk-ant-oat01-AbCdEf_123-xyzXYZ0123456789", LoginParser.token(tok))
+    }
+
+    private val handler = McpHandler({
+        listOf(
+            Tool("echo", "Echo", JSONObject().put("type", "object")) { it.getString("v") },
+            Tool("boom", "Fails", JSONObject().put("type", "object")) { error("nope") },
+        )
+    })
+
+    @Test fun mcp_initialize_list_call() {
+        val init = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")!!)
+        assertEquals("2025-06-18", init.getJSONObject("result").getString("protocolVersion"))
+        assertNull(handler.handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""))
+        val list = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")!!)
+        assertEquals(2, list.getJSONObject("result").getJSONArray("tools").length())
+        val call = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{"v":"hi"}}}""")!!)
+        assertEquals("hi", call.getJSONObject("result").getJSONArray("content").getJSONObject(0).getString("text"))
+        val failed = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"boom"}}""")!!)
+        assertTrue(failed.getJSONObject("result").getBoolean("isError"))
+        val unknown = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":5,"method":"nope"}""")!!)
+        assertEquals(-32601, unknown.getJSONObject("error").getInt("code"))
+    }
+}

@@ -1,0 +1,105 @@
+package app.orb.launcher
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.os.Bundle
+import android.view.WindowInsets
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private var insets = JSONObject().put("top", 0).put("bottom", 0)
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Hub.init(this)
+        window.setDecorFitsSystemWindows(false)
+
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/icon/") { path ->
+                Hub.apps.iconPng(path.removeSuffix(".png"))?.let {
+                    WebResourceResponse("image/png", null, ByteArrayInputStream(it)).apply {
+                        responseHeaders = mapOf("Cache-Control" to "max-age=86400")
+                    }
+                }
+            }
+            .build()
+
+        web = WebView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.mediaPlaybackRequiresUserGesture = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                    loader.shouldInterceptRequest(request.url)
+
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.url.host == HOST) return false
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                    return true
+                }
+            }
+            addJavascriptInterface(Bridge(this@MainActivity, this) { insets }, "Native")
+        }
+        web.setOnApplyWindowInsetsListener { v, wi ->
+            val bars = wi.getInsets(WindowInsets.Type.systemBars())
+            val ime = wi.getInsets(WindowInsets.Type.ime())
+            val d = resources.displayMetrics.density
+            insets = JSONObject()
+                .put("top", (bars.top / d).toInt())
+                .put("bottom", (bars.bottom / d).toInt())
+                .put("ime", (ime.bottom / d).toInt())
+            send("insets", insets.toString())
+            v.onApplyWindowInsets(wi)
+        }
+        setContentView(web)
+        Hub.sink = ::send
+        web.loadUrl("https://$HOST/assets/web/index.html")
+    }
+
+    private fun send(type: String, json: String) {
+        val js = "window.__orb&&window.__orb(${JSONObject.quote(type)},$json)"
+        web.post { web.evaluateJavascript(js, null) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Hub.sink = ::send
+        send("resume", "{}")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Home pressed while we are already in front: close whatever is open
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) send("home", "{}")
+    }
+
+    @Deprecated("Launcher handles back itself")
+    override fun onBackPressed() = send("back", "{}")
+
+    override fun onDestroy() {
+        if (Hub.sink == ::send) Hub.sink = null
+        web.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
+    }
+}
