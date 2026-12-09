@@ -80,7 +80,6 @@ object Hub {
                     emit("install", installStep!!)
                 }
                 check(rc == 0 && p.isInstalled(linux)) { "${p.name} install failed" }
-                agent.select(p.id)
             } catch (e: Exception) {
                 installError = e.message ?: "Install failed"
             } finally {

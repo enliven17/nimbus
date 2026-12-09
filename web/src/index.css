@@ -2,12 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Peach defaults so the first paint matches before the theme script runs */
 :root {
   --sat: 0px;
   --sab: 0px;
   --ime: 0px;
+  --ink: 27 23 20;
+  --ink-soft: 95 86 80;
+  --ink-faint: 154 143 135;
+  --paper: 255 255 255;
+  --accent: 242 119 79;
+  --accent-deep: 224 96 58;
+  --accent-2: 255 75 110;
+  --surface: 255 255 255;
+  --glass: 255 252 249;
+  --glass-a: 0.62;
+  --glass-strong-bg: rgba(255, 251, 248, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.7);
+  --bg-1: #f8eee7;
+  --bg-2: #f4e0d4;
+  --bg-3: #efd2c2;
+  --blob-1: #ffb38f;
+  --blob-2: #ff9fb4;
+  --blob-3: #c9e7c4;
+  --shadow: 90 50 30;
+  --hl: 0.9;
   color-scheme: light;
 }
+:root.dark { --shadow: 0 0 0; --hl: 0.06; }
 
 html, body, #root {
   height: 100%;
@@ -18,7 +40,7 @@ html, body, #root {
 
 body {
   @apply font-sans text-ink antialiased;
-  background: #f6e6dc;
+  background: var(--bg-2);
   -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
@@ -28,17 +50,17 @@ body {
 input, textarea { -webkit-user-select: text; user-select: text; }
 
 .glass {
-  background: rgba(255, 252, 249, 0.62);
+  background: rgb(var(--glass) / var(--glass-a));
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--glass-border);
 }
 
 .glass-strong {
-  background: rgba(255, 251, 248, 0.82);
+  background: var(--glass-strong-bg);
   -webkit-backdrop-filter: blur(30px) saturate(1.5);
   backdrop-filter: blur(30px) saturate(1.5);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--glass-border);
 }
 
 .no-scrollbar { scrollbar-width: none; }
@@ -48,7 +70,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .pb-safe { padding-bottom: calc(max(var(--sab), var(--ime)) + 12px); }
 
 .skeleton {
-  background: linear-gradient(100deg, rgba(255,255,255,0.35) 30%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0.35) 70%);
+  background: linear-gradient(100deg, rgb(var(--surface) / 0.35) 30%, rgb(var(--surface) / 0.75) 50%, rgb(var(--surface) / 0.35) 70%);
   background-size: 300% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -67,3 +89,48 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   animation: blink 1s steps(2) infinite;
 }
 @keyframes blink { to { opacity: 0; } }
+
+/* Wallpaper blobs: soft radial gradients moved by the compositor only */
+.blob {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  animation: drift 20s ease-in-out infinite alternate;
+}
+@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(28px, -22px, 0) scale(1.1); } }
+
+/* The orb: a lit sphere with a slowly turning colour band; --level comes from the mic */
+.orb {
+  position: relative;
+  border-radius: 9999px;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(circle at 35% 30%, #fffdf8 0%, rgb(var(--accent)) 48%, rgb(var(--accent-2)) 88%);
+  transform: scale(calc(1 + var(--level, 0) * 0.3));
+  transition: transform 120ms ease-out;
+}
+.orb::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: conic-gradient(from 0deg, transparent 0 15%, rgb(var(--accent-2) / 0.75) 30%, transparent 48%, rgb(var(--accent) / 0.6) 70%, transparent 88%);
+  animation: spin 10s linear infinite;
+}
+.orb::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.85) 0%, rgb(255 255 255 / 0) 42%);
+}
+.orb[data-busy="true"]::before { animation-duration: 2.6s; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+
+.dot { animation: dot 1s ease-in-out infinite; opacity: 0.25; }
+@keyframes dot { 50% { opacity: 1; transform: translateY(-3px); } }

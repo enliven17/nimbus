@@ -25,6 +25,7 @@ export type AgentEvent =
   | { type: "log"; text: string }
   | { type: "done"; ok: boolean; text: string }
   | { type: "error"; text: string }
+  | { type: "terminal"; command: string; provider: string }
   | { type: "reset" };
 
 /** Claude Code's own bookkeeping tools, not something the user asked for. */

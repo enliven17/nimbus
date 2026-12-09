@@ -1,8 +1,8 @@
-import { AlarmClock, Calendar, Car, Check, Mail, MapPin, Music, Plane, ShoppingCart, Sparkles, StickyNote, type LucideIcon } from "lucide-react";
+import { AlarmClock, Banknote, Calendar, Car, Check, Mail, MapPin, Music, Plane, ShoppingCart, Sparkles, StickyNote, TrainFront, Utensils, type LucideIcon } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
-  sparkles: Sparkles, plane: Plane, car: Car, calendar: Calendar, alarm: AlarmClock, mail: Mail,
-  cart: ShoppingCart, note: StickyNote, map: MapPin, music: Music, check: Check,
+  sparkles: Sparkles, plane: Plane, car: Car, train: TrainFront, calendar: Calendar, alarm: AlarmClock, mail: Mail,
+  cart: ShoppingCart, note: StickyNote, map: MapPin, music: Music, check: Check, food: Utensils, money: Banknote,
 };
 
 export const cardIcon = (name: string): LucideIcon => ICONS[name] ?? Sparkles;

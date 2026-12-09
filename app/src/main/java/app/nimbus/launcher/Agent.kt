@@ -91,10 +91,11 @@ class Agent(
 
     fun startLogin(id: String) {
         val p = Providers.byId(id) ?: return
-        select(id)
         login?.cancel()
         login = p.login(linux, prefs, { e ->
             if (e.optString("stage") != "url" && e.optString("stage") != "device") login = null
+            // Switch only once signed in, so a failed sign-in leaves the working AI active
+            if (e.optString("stage") == "done") select(p.id)
             emit("login", e.put("provider", p.id))
         }, openUrl)
     }
@@ -103,6 +104,7 @@ class Agent(
     fun checkLogin(id: String) {
         val p = Providers.byId(id) as? CliProvider ?: return
         val ok = p.confirmLogin(linux, prefs)
+        if (ok) select(id)
         emit("login", JSONObject().put("provider", id).put("stage", if (ok) "done" else "error")
             .put("text", if (ok) "" else "Not signed in yet. Finish signing in in the terminal, then tap Done."))
     }

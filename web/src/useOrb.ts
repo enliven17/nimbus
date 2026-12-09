@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { native, on, type App, type Card, type InstallStep, type Insets, type OrbState } from "./native";
+import { native, on, type App, type Card, type InstallStep, type Insets, type LoginEvent, type Media, type OrbState, type VoiceEvent } from "./native";
 import { reduceRuns, type AgentEvent } from "./run";
 
-export type Login = { stage: "idle" | "url" | "done" | "error"; url?: string; text?: string };
+export type Login = LoginEvent | { stage: "idle"; provider?: string };
 
 function applyInsets(i: Insets) {
   const s = document.documentElement.style;
@@ -29,7 +29,7 @@ export function useOrb() {
       on("install", setStep),
       on("cards", setCards),
       on("agent", (e: AgentEvent) => dispatch(e)),
-      on("login", (l: Login) => {
+      on("login", (l: LoginEvent) => {
         setLogin(l);
         if (l.stage === "done") setState(native.state());
       }),
@@ -83,4 +83,29 @@ export function useNow(intervalMs = 30_000) {
     };
   }, [intervalMs]);
   return now;
+}
+
+/** The phone's media session plus the local time it arrived, for position extrapolation. */
+export function useMedia() {
+  const [media, setMedia] = useState<{ m: Media; at: number }>(() => ({ m: native.media(), at: Date.now() }));
+  useEffect(() => {
+    const off = on("media", (m: Media) => setMedia({ m, at: Date.now() }));
+    native.mediaRefresh();
+    return off;
+  }, []);
+  return media;
+}
+
+/** True while text to speech is reading a reply. */
+export function useSpeaking() {
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(
+    () =>
+      on("voice", (e: VoiceEvent) => {
+        if (e.type === "speaking") setSpeaking(true);
+        if (e.type === "spoken") setSpeaking(false);
+      }),
+    [],
+  );
+  return speaking;
 }

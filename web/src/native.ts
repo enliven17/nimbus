@@ -1,11 +1,28 @@
 /** Typed access to `window.Native` (Kotlin Bridge) plus the event channel it pushes on. */
 
 export type Phase = "fresh" | "installing" | "login" | "ready";
+/** Provider ids come from native and the list grows, so never switch on specific ids. */
+export type ProviderId = string;
+export type LoginMethod = "code" | "device" | "terminal";
 
 export interface InstallStep {
-  name: "download" | "extract" | "packages" | "claude";
+  /** Base setup steps, or a provider id while that AI's CLI installs. */
+  name: "download" | "extract" | "packages" | ProviderId;
   progress: number | null;
   line: string | null;
+}
+
+export interface Provider {
+  id: ProviderId;
+  name: string;
+  maker: string;
+  installed: boolean;
+  connected: boolean;
+  selected: boolean;
+  /** Paste a code, enter a device code, or run a command in the Terminal. */
+  login?: LoginMethod;
+  /** No print mode: prompts run in the Terminal instead of the conversation sheet. */
+  interactive?: boolean;
 }
 
 export interface OrbState {
@@ -13,6 +30,8 @@ export interface OrbState {
   step: InstallStep | null;
   error: string | null;
   running: boolean;
+  provider?: ProviderId | null;
+  providers?: Provider[];
 }
 
 export interface App {
@@ -20,13 +39,26 @@ export interface App {
   pkg: string;
 }
 
+export type CardKindName = "event" | "travel" | "reminder" | "list" | "place" | "music" | "note" | "link";
+
+export interface Fact {
+  label: string;
+  value: string;
+}
+
 export interface Card {
   id: string;
   title: string;
-  subtitle: string;
-  body: string;
+  subtitle?: string;
+  body?: string;
   icon: string;
   time: number;
+  kind?: CardKindName | string;
+  /** ISO local date-time the card is about. */
+  when?: string;
+  url?: string;
+  items?: unknown;
+  facts?: unknown;
 }
 
 export interface Insets {
@@ -34,6 +66,37 @@ export interface Insets {
   bottom: number;
   ime?: number;
 }
+
+export interface Media {
+  access: boolean;
+  active: boolean;
+  app?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  duration?: number;
+  position?: number;
+  updated?: number;
+  speed?: number;
+  playing?: boolean;
+  art?: string | null;
+}
+
+export type MediaAction = "play" | "pause" | "toggle" | "next" | "previous";
+
+export type LoginEvent =
+  | { stage: "url"; url: string; text?: string; provider: ProviderId }
+  | { stage: "device"; url: string; code: string; provider: ProviderId }
+  | { stage: "terminal"; command: string; provider: ProviderId }
+  | { stage: "done"; provider: ProviderId }
+  | { stage: "error"; text?: string; provider: ProviderId };
+
+export type VoiceEvent =
+  | { type: "listening" | "end" | "speaking" | "spoken" }
+  | { type: "level"; level: number }
+  | { type: "partial" | "final" | "error"; text: string };
+
+export type TermEvent = { type: "data"; data: string } | { type: "exit"; code: number };
 
 interface Bridge {
   state(): string;
@@ -43,11 +106,31 @@ interface Bridge {
   appInfo(pkg: string): void;
   openUrl(url: string): void;
   install(): void;
-  login(): void;
+  providers(): string;
+  selectProvider(id: string): void;
+  installProvider(id: string): void;
+  login(id: string): void;
   loginCode(code: string): void;
   clipboard(): string;
   cancelLogin(): void;
-  signOut(): void;
+  /** Verifies a terminal sign-in; answers with a login done or error event. Newer builds only. */
+  loginCheck?(id: string): void;
+  signOut(id: string): void;
+  termOpen(cols: number, rows: number): void;
+  termWrite(text: string): void;
+  termResize(cols: number, rows: number): void;
+  termClose(): void;
+  canListen(): boolean;
+  listen(lang: string): void;
+  stopListening(): void;
+  cancelListening(): void;
+  speak(text: string): void;
+  stopSpeaking(): void;
+  media(): string;
+  mediaRefresh(): void;
+  mediaAccess(): void;
+  mediaControl(action: string): boolean;
+  mediaSeek(ms: number): void;
   ask(prompt: string, fresh: boolean): void;
   cancel(): void;
   newChat(): void;
@@ -57,6 +140,8 @@ interface Bridge {
   isDefaultLauncher(): boolean;
   makeDefaultLauncher(): void;
   haptic(kind: string): void;
+  /** Not in every build; tells Android whether status bar icons should be light. */
+  statusBar?(dark: boolean): void;
 }
 
 declare global {
@@ -94,11 +179,30 @@ export const native = {
   appInfo: (pkg: string) => bridge.appInfo(pkg),
   openUrl: (url: string) => bridge.openUrl(url),
   install: () => bridge.install(),
-  login: () => bridge.login(),
+  providers: () => parse<Provider[]>(bridge.providers()),
+  selectProvider: (id: ProviderId) => bridge.selectProvider(id),
+  installProvider: (id: ProviderId) => bridge.installProvider(id),
+  login: (id: ProviderId) => bridge.login(id),
   loginCode: (code: string) => bridge.loginCode(code),
   clipboard: () => bridge.clipboard(),
   cancelLogin: () => bridge.cancelLogin(),
-  signOut: () => bridge.signOut(),
+  loginCheck: (id: ProviderId) => bridge.loginCheck?.(id),
+  signOut: (id: ProviderId) => bridge.signOut(id),
+  termOpen: (cols: number, rows: number) => bridge.termOpen(cols, rows),
+  termWrite: (text: string) => bridge.termWrite(text),
+  termResize: (cols: number, rows: number) => bridge.termResize(cols, rows),
+  termClose: () => bridge.termClose(),
+  canListen: () => bridge.canListen(),
+  listen: (lang: string) => bridge.listen(lang),
+  stopListening: () => bridge.stopListening(),
+  cancelListening: () => bridge.cancelListening(),
+  speak: (text: string) => bridge.speak(text),
+  stopSpeaking: () => bridge.stopSpeaking(),
+  media: () => parse<Media>(bridge.media()),
+  mediaRefresh: () => bridge.mediaRefresh(),
+  mediaAccess: () => bridge.mediaAccess(),
+  mediaControl: (action: MediaAction) => bridge.mediaControl(action),
+  mediaSeek: (ms: number) => bridge.mediaSeek(ms),
   ask: (prompt: string, fresh: boolean) => bridge.ask(prompt, fresh),
   cancel: () => bridge.cancel(),
   newChat: () => bridge.newChat(),
@@ -106,5 +210,6 @@ export const native = {
   isDefaultLauncher: () => bridge.isDefaultLauncher(),
   makeDefaultLauncher: () => bridge.makeDefaultLauncher(),
   haptic: (kind: "tick" | "confirm" | "reject" | "long" = "tick") => bridge.haptic(kind),
+  statusBar: (dark: boolean) => bridge.statusBar?.(dark),
   iconUrl: (pkg: string) => (isDevice ? `/icon/${pkg}.png` : ""),
 };
