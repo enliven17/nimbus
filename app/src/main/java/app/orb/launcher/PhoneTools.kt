@@ -16,8 +16,8 @@ import java.time.ZonedDateTime
 
 class Tool(val name: String, val description: String, val schema: JSONObject, val run: (JSONObject) -> String)
 
-/** What the agent can do on the phone. Exposed to Claude Code over MCP. */
-class PhoneTools(private val ctx: Context, private val apps: Apps, private val cards: Cards) {
+/** What the agent can do on the phone. Exposed to the AI CLI over MCP. */
+class PhoneTools(private val ctx: Context, private val apps: Apps, private val cards: Cards, private val media: () -> Media) {
 
     val all: List<Tool> = listOf(
         Tool("list_apps", "List installed apps, optionally filtered by a name query.", schema(opt("query", "Part of an app name"))) { a ->
@@ -99,14 +99,33 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
                 .toString()
         },
         Tool(
-            "show_card", "Pin a card to the home screen, for results the user will want to glance at later.",
+            "show_card",
+            "Pin a card to the home screen, for results the user will want to glance at later. Pick the kind that fits: " +
+                "event (a time and place), travel (flight, train, ride: put route and times in facts), reminder, list (items), " +
+                "place (address, url to maps), music, note (body text), link (url).",
             schema(
                 req("title", "Short title"), opt("subtitle", "One short line"), opt("body", "A few lines of detail"),
-                opt("icon", "One of: sparkles, plane, car, calendar, alarm, mail, cart, note, map, music, check"),
+                opt("kind", "event, travel, reminder, list, place, music, note or link"),
+                opt("icon", "One of: sparkles, plane, car, train, calendar, alarm, mail, cart, note, map, music, check, food, money"),
+                opt("when", "ISO local date-time this card is about, if any"),
+                opt("url", "Link opened when the card is tapped"),
+                arr("items", "List entries, for kind list", JSONObject().put("type", "string")),
+                arr("facts", "Label and value pairs shown as rows, e.g. From / To / Seat",
+                    JSONObject().put("type", "object").put("properties", JSONObject()
+                        .put("label", JSONObject().put("type", "string")).put("value", JSONObject().put("type", "string")))),
             ),
         ) { a ->
-            val id = cards.add(a.getString("title"), a.optString("subtitle"), a.optString("body"), a.optString("icon").ifEmpty { null })
-            "Card pinned (id $id)"
+            "Card pinned (id ${cards.add(a)})"
+        },
+        Tool("media", "See what is playing and control music or podcasts: action is status, play, pause, toggle, next or previous.",
+            schema(req("action", "status, play, pause, toggle, next or previous"))) { a ->
+            val action = a.getString("action")
+            when {
+                !media().hasAccess -> "Media access is off. Ask the user to turn on media access for the launcher in its settings."
+                action == "status" -> media().state().apply { remove("art") }.toString()
+                media().control(action) -> "Done"
+                else -> "Nothing is playing"
+            }
         },
         Tool("list_cards", "List the cards pinned to the home screen.", schema()) { _ -> cards.all().toString() },
         Tool("remove_card", "Remove a pinned home screen card.", schema(req("id", "Card id"))) { a ->
@@ -145,6 +164,8 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
 
         fun req(name: String, desc: String) = Triple(name, JSONObject().put("type", "string").put("description", desc), true)
         fun reqInt(name: String, desc: String) = Triple(name, JSONObject().put("type", "integer").put("description", desc), true)
+        fun arr(name: String, desc: String, item: JSONObject) =
+            Triple(name, JSONObject().put("type", "array").put("description", desc).put("items", item), false)
         fun opt(name: String, desc: String) = Triple(name, JSONObject().put("type", "string").put("description", desc), false)
     }
 }

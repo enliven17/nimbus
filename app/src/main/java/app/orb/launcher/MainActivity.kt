@@ -3,6 +3,7 @@ package app.orb.launcher
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Bundle
@@ -82,6 +83,21 @@ class MainActivity : Activity() {
         super.onResume()
         Hub.sink = ::send
         send("resume", "{}")
+        Hub.media.refresh()
+    }
+
+    // The page stops its animation loops while we are behind another app
+    override fun onPause() {
+        send("pause", "{}")
+        super.onPause()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode != Bridge.REQ_MIC) return
+        if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.voice.listen(null)
+        else send("voice", """{"type":"error","text":"Microphone permission needed"}""")
     }
 
     override fun onNewIntent(intent: Intent) {

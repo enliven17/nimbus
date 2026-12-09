@@ -6,7 +6,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** A minimal Alpine Linux under proot, used only to run the agent CLIs. */
+/** A minimal Alpine Linux under proot: runs the agent CLIs and the user's terminal. */
 class Linux(ctx: Context) {
     private val lib = ctx.applicationInfo.nativeLibraryDir
     private val base = File(ctx.filesDir, "linux")
@@ -67,16 +67,9 @@ class Linux(ctx: Context) {
         guestFile("etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
 
         onStep("packages", null, null)
-        val pkgs = "bash curl libgcc libstdc++ ripgrep ca-certificates util-linux-misc"
+        val pkgs = "bash curl git nano less ncurses libgcc libstdc++ ripgrep ca-certificates util-linux-misc"
         check(sh("apk add --no-progress $pkgs") { onStep("packages", null, it) } == 0) { "Package install failed" }
 
-        if (!guestFile("root/.local/share/claude/versions").isDirectory) {
-            onStep("claude", null, null)
-            val rc = sh("curl -fsSL https://claude.ai/install.sh -o /tmp/install.sh && bash /tmp/install.sh") {
-                onStep("claude", null, it)
-            }
-            check(rc == 0) { "Claude Code install failed" }
-        }
         readyMarker.writeText(System.currentTimeMillis().toString())
     }
 

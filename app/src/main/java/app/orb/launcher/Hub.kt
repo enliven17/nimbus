@@ -12,6 +12,9 @@ object Hub {
     lateinit var apps: Apps
     lateinit var cards: Cards
     lateinit var agent: Agent
+    lateinit var terminal: Terminal
+    lateinit var voice: Voice
+    lateinit var media: Media
     private lateinit var tools: PhoneTools
     private lateinit var mcp: PhoneMcp
 
@@ -29,7 +32,10 @@ object Hub {
         linux = Linux(ctx)
         apps = Apps(ctx)
         cards = Cards(prefs) { emit("cards", it) }
-        tools = PhoneTools(ctx, apps, cards)
+        media = Media(ctx, ::emit)
+        voice = Voice(ctx, ::emit)
+        terminal = Terminal(linux, ::emit)
+        tools = PhoneTools(ctx, apps, cards) { media }
         mcp = PhoneMcp(McpHandler({ tools.all })).also { it.start() }
         agent = Agent(
             linux, prefs,
@@ -49,12 +55,41 @@ object Hub {
         .put("phase", when {
             installing -> "installing"
             !linux.isReady -> "fresh"
-            agent.token == null -> "login"
+            !agent.isConnected -> "login"
             else -> "ready"
         })
         .put("step", installStep ?: JSONObject.NULL)
         .put("error", installError ?: JSONObject.NULL)
         .put("running", agent.isRunning)
+        .put("provider", agent.provider?.id ?: JSONObject.NULL)
+        .put("providers", agent.providersJson())
+
+    /** Installs one AI CLI into the guest, reported through the same install events as the base setup. */
+    fun installProvider(id: String) {
+        val p = Providers.byId(id) ?: return
+        if (installing) return
+        installing = true
+        installError = null
+        emit("state", state())
+        thread(name = "install-${p.id}") {
+            try {
+                installStep = JSONObject().put("name", p.id)
+                emit("install", installStep!!)
+                val rc = linux.sh(p.installScript) { line ->
+                    installStep = JSONObject().put("name", p.id).put("progress", JSONObject.NULL).put("line", line)
+                    emit("install", installStep!!)
+                }
+                check(rc == 0 && p.isInstalled(linux)) { "${p.name} install failed" }
+                agent.select(p.id)
+            } catch (e: Exception) {
+                installError = e.message ?: "Install failed"
+            } finally {
+                installing = false
+                installStep = null
+                emit("state", state())
+            }
+        }
+    }
 
     fun install() {
         if (installing) return

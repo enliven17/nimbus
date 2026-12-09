@@ -73,4 +73,23 @@ class ParsersTest {
         val unknown = JSONObject(handler.handle("""{"jsonrpc":"2.0","id":5,"method":"nope"}""")!!)
         assertEquals(-32601, unknown.getJSONObject("error").getInt("code"))
     }
+
+    @Test fun codexEvents() {
+        assertEquals("abc", CodexParser.parse("""{"type":"thread.started","thread_id":"abc"}""")[0].getString("session"))
+        val tool = CodexParser.parse("""{"type":"item.started","item":{"id":"i1","type":"mcp_tool_call","server":"phone","tool":"set_alarm","arguments":{"hour":7},"status":"in_progress"}}""")[0]
+        assertEquals("tool", tool.getString("type"))
+        assertEquals("set_alarm", tool.getString("name"))
+        assertEquals(7, tool.getJSONObject("input").getInt("hour"))
+        val done = CodexParser.parse("""{"type":"item.completed","item":{"id":"i1","type":"mcp_tool_call","tool":"set_alarm","status":"failed"}}""")[0]
+        assertEquals(false, done.getBoolean("ok"))
+        assertEquals("Hi", CodexParser.parse("""{"type":"item.completed","item":{"id":"i2","type":"agent_message","text":"Hi"}}""")[0].getString("text"))
+        assertEquals("boom", CodexParser.parse("""{"type":"turn.failed","error":{"message":"boom"}}""")[0].getString("text"))
+        assertEquals("log", CodexParser.parse("plain line")[0].getString("type"))
+    }
+
+    @Test fun codexDeviceLogin() {
+        val raw = "1. Open\n   \u001B[94mhttps://auth.openai.com/codex/device\u001B[0m\n2. Enter\n   \u001B[94mS6LR-NX8H9\u001B[0m"
+        assertEquals("https://auth.openai.com/codex/device", CodexParser.deviceUrl(raw))
+        assertEquals("S6LR-NX8H9", CodexParser.deviceCode(raw))
+    }
 }

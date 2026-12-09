@@ -1,9 +1,11 @@
 package app.orb.launcher
 
+import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.provider.Settings
@@ -36,13 +38,40 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     }
 
     @JavascriptInterface fun install() = Hub.install()
-    @JavascriptInterface fun login() = Hub.agent.startLogin()
-    @JavascriptInterface fun loginCode(code: String) = Hub.agent.submitLoginCode(code)
-    @JavascriptInterface fun cancelLogin() = Hub.agent.cancelLogin()
-    @JavascriptInterface fun signOut() {
-        Hub.agent.signOut()
+    @JavascriptInterface fun providers() = Hub.agent.providersJson().toString()
+    @JavascriptInterface fun selectProvider(id: String) {
+        Hub.agent.select(id)
         Hub.emit("state", Hub.state())
     }
+    @JavascriptInterface fun installProvider(id: String) = Hub.installProvider(id)
+    @JavascriptInterface fun login(id: String) = Hub.agent.startLogin(id)
+    @JavascriptInterface fun loginCode(code: String) = Hub.agent.submitLoginCode(code)
+    @JavascriptInterface fun cancelLogin() = Hub.agent.cancelLogin()
+    @JavascriptInterface fun signOut(id: String) {
+        Hub.agent.signOut(id)
+        Hub.emit("state", Hub.state())
+    }
+
+    @JavascriptInterface fun termOpen(cols: Int, rows: Int) = Hub.terminal.open(cols, rows)
+    @JavascriptInterface fun termWrite(text: String) = Hub.terminal.write(text)
+    @JavascriptInterface fun termResize(cols: Int, rows: Int) = Hub.terminal.resize(cols, rows)
+    @JavascriptInterface fun termClose() = Hub.terminal.close()
+
+    @JavascriptInterface fun canListen() = Hub.voice.canListen
+    @JavascriptInterface fun listen(language: String) {
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) Hub.voice.listen(language)
+        else activity.runOnUiThread { activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC) }
+    }
+    @JavascriptInterface fun stopListening() = Hub.voice.stopListening()
+    @JavascriptInterface fun cancelListening() = Hub.voice.cancelListening()
+    @JavascriptInterface fun speak(text: String) = Hub.voice.speak(text)
+    @JavascriptInterface fun stopSpeaking() = Hub.voice.stopSpeaking()
+
+    @JavascriptInterface fun media() = Hub.media.state().toString()
+    @JavascriptInterface fun mediaRefresh() = Hub.media.refresh().let { }
+    @JavascriptInterface fun mediaAccess() = Hub.media.requestAccess()
+    @JavascriptInterface fun mediaControl(action: String) = Hub.media.control(action)
+    @JavascriptInterface fun mediaSeek(ms: Double) = Hub.media.seek(ms.toLong()).let { }
 
     @JavascriptInterface fun ask(prompt: String, fresh: Boolean) = Hub.agent.ask(prompt, fresh)
     @JavascriptInterface fun cancel() = Hub.agent.cancel()
@@ -82,5 +111,9 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
 
     private fun start(intent: Intent) = activity.runOnUiThread {
         runCatching { activity.startActivity(intent) }
+    }
+
+    companion object {
+        const val REQ_MIC = 7
     }
 }
