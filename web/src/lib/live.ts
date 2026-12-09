@@ -50,8 +50,23 @@ export function useNotifications() {
   return useSyncExternalStore(notifStore.subscribe, notifStore.get);
 }
 
-const usageStore = store<Usage | null>(() => null);
-on("usage", (u: Usage) => usageStore.set(u));
+/** `at`: when the numbers were last fresh, for "updated 12m ago" on stale data. */
+const usageStore = store<{ u: Usage; at: number } | null>(() => null);
+// A failed refresh never hides numbers we already have
+on("usage", (u: Usage) => {
+  const prev = usageStore.get();
+  if (!u.available && prev?.u.available) return;
+  usageStore.set({ u, at: u.stale && prev ? prev.at : Date.now() });
+});
+
+const AUTO_MS = 5 * 60_000;
+let lastAuto = 0;
+/** Mount, resume and the timer share this, so automatic refreshes stay at most one per 5 minutes (the endpoint rate limits). */
+export function refreshUsage(force = false) {
+  if (!force && Date.now() - lastAuto < AUTO_MS) return;
+  if (!force) lastAuto = Date.now();
+  native.usage(force);
+}
 
 export function useUsageData() {
   return useSyncExternalStore(usageStore.subscribe, usageStore.get);

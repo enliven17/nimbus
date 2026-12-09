@@ -1,10 +1,6 @@
-/** Pure helpers for the app pages: usage order, automatic folders, paging and dock defaults. */
+/** Pure helpers for the app pages: usage order, the user's folders, paging and dock defaults. */
 import type { App } from "../native";
-
-export const FOLDER_LABELS: Record<string, string> = {
-  games: "Games", music: "Music", video: "Video", photos: "Photos", social: "Social",
-  news: "News", travel: "Travel", work: "Work", tools: "Tools", system: "System",
-};
+import type { UserFolder } from "./prefs";
 
 export interface Folder {
   kind: "folder";
@@ -20,22 +16,35 @@ export function byUse(apps: App[], counts: Record<string, number>): App[] {
   return [...apps].sort((a, b) => (counts[b.pkg] ?? 0) - (counts[a.pkg] ?? 0) || a.label.localeCompare(b.label));
 }
 
-/** Folders (categories with 2+ apps) first, then loose apps, each ordered by use. */
-export function buildTiles(apps: App[], counts: Record<string, number>, names: Record<string, string> = {}): Tile[] {
-  const groups = new Map<string, App[]>();
-  apps.forEach((a) => {
-    const c = a.category && FOLDER_LABELS[a.category] ? a.category : "";
-    if (c) groups.set(c, [...(groups.get(c) ?? []), a]);
-  });
-  const folders: Folder[] = [...groups.entries()]
-    .filter(([, list]) => list.length >= 2)
-    .map(([id, list]) => ({ kind: "folder" as const, id, name: names[id] || FOLDER_LABELS[id], apps: byUse(list, counts) }));
+/** The user's folders first (only ones with installed apps), then every other app, each ordered by use. */
+export function buildTiles(apps: App[], counts: Record<string, number>, folders: UserFolder[] = []): Tile[] {
+  const byPkg = new Map(apps.map((a) => [a.pkg, a]));
+  const made: Folder[] = folders
+    .map((f) => ({ kind: "folder" as const, id: f.id, name: f.name, apps: byUse(f.apps.flatMap((p) => byPkg.get(p) ?? []), counts) }))
+    .filter((f) => f.apps.length > 0);
   const used = (f: Folder) => f.apps.reduce((s, a) => s + (counts[a.pkg] ?? 0), 0);
-  folders.sort((a, b) => used(b) - used(a) || a.name.localeCompare(b.name));
-  const inFolder = new Set(folders.flatMap((f) => f.apps.map((a) => a.pkg)));
+  made.sort((a, b) => used(b) - used(a) || a.name.localeCompare(b.name));
+  const inFolder = new Set(made.flatMap((f) => f.apps.map((a) => a.pkg)));
   const loose = byUse(apps.filter((a) => !inFolder.has(a.pkg)), counts).map((app) => ({ kind: "app" as const, app }));
-  return [...folders, ...loose];
+  return [...made, ...loose];
 }
+
+/** Moves an app into a folder (an existing id, or a new folder with `name`). An app lives in one folder at most. */
+export function addToFolder(folders: UserFolder[], pkg: string, target: { id: string } | { name: string }, newId: string): UserFolder[] {
+  const without = folders.map((f) => ({ ...f, apps: f.apps.filter((p) => p !== pkg) }));
+  const next = "id" in target
+    ? without.map((f) => (f.id === target.id ? { ...f, apps: [...f.apps, pkg] } : f))
+    : [...without, { id: newId, name: target.name.trim().slice(0, 24) || "Folder", apps: [pkg] }];
+  return next.filter((f) => f.apps.length > 0);
+}
+
+export const renameFolder = (folders: UserFolder[], id: string, name: string): UserFolder[] =>
+  folders.map((f) => (f.id === id ? { ...f, name: name.trim().slice(0, 24) || f.name } : f));
+
+export const ungroupFolder = (folders: UserFolder[], id: string): UserFolder[] => folders.filter((f) => f.id !== id);
+
+export const removeFromFolders = (folders: UserFolder[], pkg: string): UserFolder[] =>
+  folders.map((f) => ({ ...f, apps: f.apps.filter((p) => p !== pkg) })).filter((f) => f.apps.length > 0);
 
 export function paginate<T>(items: T[], perPage: number): T[][] {
   const size = Math.max(1, perPage);

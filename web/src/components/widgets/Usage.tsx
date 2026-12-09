@@ -1,22 +1,24 @@
 import { useEffect } from "react";
 import { useStill } from "../../lib/lifecycle";
-import { useUsageData } from "../../lib/live";
+import { refreshUsage, useUsageData } from "../../lib/live";
 import type { UsageView } from "../../lib/prefs";
 import { resetsIn } from "../../lib/pure";
 import { native, on, type UsageWindow } from "../../native";
+import { timeAgo } from "../icons";
 import { useNow } from "../../useOrb";
 
-/** Claude plan limits: refreshed on show, on resume and every 5 minutes while on screen. */
+/** Claude plan limits. Automatic refreshes are throttled to one per 5 minutes; tapping forces one. */
 export default function UsageWidget({ view }: { view: UsageView }) {
-  const usage = useUsageData();
+  const data = useUsageData();
+  const usage = data?.u;
   const paused = useStill();
   const now = useNow();
 
   useEffect(() => {
-    native.usage(false);
+    refreshUsage();
     if (paused) return;
-    const id = setInterval(() => native.usage(false), 5 * 60_000);
-    const off = on("resume", () => native.usage(false));
+    const id = setInterval(() => refreshUsage(), 5 * 60_000);
+    const off = on("resume", () => refreshUsage());
     return () => {
       clearInterval(id);
       off();
@@ -31,7 +33,7 @@ export default function UsageWidget({ view }: { view: UsageView }) {
   if (!rows.length) return null;
 
   return (
-    <div className="space-y-2.5 rounded-[22px] bg-surface/75 p-3">
+    <button onClick={() => { native.haptic(); refreshUsage(true); }} aria-label="Claude usage. Tap to refresh" className="block w-full space-y-2.5 rounded-[22px] bg-surface/75 p-3 text-left">
       {rows.map(({ label, w }) => {
         const pct = Math.min(100, Math.max(0, w.percent));
         return (
@@ -46,6 +48,7 @@ export default function UsageWidget({ view }: { view: UsageView }) {
           </div>
         );
       })}
-    </div>
+      {usage.stale && data && <p className="text-[11px] text-ink-faint">{`Updated ${timeAgo(data.at, now.getTime())}`}</p>}
+    </button>
   );
 }

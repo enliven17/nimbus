@@ -3,12 +3,18 @@ import { findBot } from "./bots";
 import { useSyncExternalStore } from "react";
 import { DEFAULT_THEME, THEME_CHOICES, type ThemeId } from "./theme";
 
-export type WidgetId = "notifications" | "music" | "usage" | "clock" | "battery" | "ai" | "terminal" | "prompts";
+export type WidgetId = "notifications" | "music" | "usage" | "clock" | "battery" | "ai" | "terminal";
 export type UsageView = "both" | "session" | "week" | "off";
 
 export interface WidgetPref {
   id: WidgetId;
   on: boolean;
+}
+
+export interface UserFolder {
+  id: string;
+  name: string;
+  apps: string[];
 }
 
 export interface Prefs {
@@ -22,8 +28,10 @@ export interface Prefs {
   themedIcons: boolean;
   /** Package names in the dock, in order. Empty means "pick defaults". */
   dock: string[];
-  /** Folder names the user changed, by category. */
-  folderNames: Record<string, string>;
+  /** Folders the user made in the apps screen. */
+  folders: UserFolder[];
+  /** Bumped when a default changes for existing users. */
+  prefsVersion: number;
   /** The notification access card stays hidden until this time. */
   accessCardHiddenUntil: number;
   /** The phone control card stays hidden until this time. */
@@ -36,8 +44,10 @@ export interface Prefs {
   bot: string;
 }
 
-export const WIDGET_IDS: WidgetId[] = ["notifications", "music", "usage", "clock", "battery", "ai", "terminal", "prompts"];
+export const WIDGET_IDS: WidgetId[] = ["notifications", "music", "usage", "clock", "battery", "ai", "terminal"];
 const USAGE_VIEWS: UsageView[] = ["both", "session", "week", "off"];
+
+const PREFS_VERSION = 2;
 
 export const DEFAULT_PREFS: Prefs = {
   theme: DEFAULT_THEME,
@@ -46,9 +56,10 @@ export const DEFAULT_PREFS: Prefs = {
   readAloud: false,
   usage: "both",
   moveWithMusic: true,
-  themedIcons: true,
+  themedIcons: false,
   dock: [],
-  folderNames: {},
+  folders: [],
+  prefsVersion: PREFS_VERSION,
   accessCardHiddenUntil: 0,
   controlCardHiddenUntil: 0,
   name: "",
@@ -75,15 +86,25 @@ export function loadPrefs(raw: string | null): Prefs {
     readAloud: data.readAloud === true,
     usage: USAGE_VIEWS.includes(data.usage as UsageView) ? (data.usage as UsageView) : "both",
     moveWithMusic: data.moveWithMusic !== false,
-    themedIcons: data.themedIcons !== false,
+    // v2 made original icons the default: older saves switch to them once
+    themedIcons: (data.prefsVersion ?? 1) >= 2 && data.themedIcons === true,
     dock: Array.isArray(data.dock) ? data.dock.filter((p): p is string => typeof p === "string").slice(0, 5) : [],
-    folderNames: data.folderNames && typeof data.folderNames === "object" ? (data.folderNames as Record<string, string>) : {},
+    folders: normalizeFolders(data.folders),
+    prefsVersion: PREFS_VERSION,
     accessCardHiddenUntil: typeof data.accessCardHiddenUntil === "number" ? data.accessCardHiddenUntil : 0,
     controlCardHiddenUntil: typeof data.controlCardHiddenUntil === "number" ? data.controlCardHiddenUntil : 0,
     name: typeof data.name === "string" ? data.name.slice(0, 40) : "",
     nameAsked: data.nameAsked === true,
     bot: typeof data.bot === "string" && findBot(data.bot) ? data.bot : "default",
   };
+}
+
+function normalizeFolders(list: unknown): UserFolder[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((f): f is UserFolder => !!f && typeof f.id === "string" && typeof f.name === "string" && Array.isArray(f.apps))
+    .map((f) => ({ id: f.id, name: f.name.slice(0, 24), apps: f.apps.filter((p): p is string => typeof p === "string") }))
+    .filter((f) => f.apps.length > 0);
 }
 
 /** Drops unknown or repeated widgets and appends any new ones, so old saves stay usable. */

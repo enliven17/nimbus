@@ -1,5 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
-import { SquareTerminal, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import { useBattery } from "../../useOrb";
 import Orb from "../Orb";
 
@@ -53,15 +53,6 @@ export function AiTile({ running, failed, steps, onOpen }: { running: boolean; f
           {running ? `Working…${steps ? ` ${steps} step${steps === 1 ? "" : "s"}` : ""}` : "That did not work. Tap to see why"}
         </m.span>
       </AnimatePresence>
-    </m.button>
-  );
-}
-
-export function TerminalTile({ onOpen }: { onOpen: () => void }) {
-  return (
-    <m.button whileTap={{ scale: 0.96 }} onClick={onOpen} className={tile} aria-label="Open Terminal">
-      <SquareTerminal className="h-6 w-6 text-accent-deep" strokeWidth={1.8} />
-      <span className="text-[13px] font-medium">Terminal</span>
     </m.button>
   );
 }

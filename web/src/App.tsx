@@ -209,7 +209,7 @@ export default function App() {
             <Home cards={cards} apps={apps} running={running} failed={failed} steps={steps} claude={selected?.id === "claude"} seed={seed}
               headline={{ provider: selected?.id ?? "", botLines: bot?.lines, artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
               onApps={() => { (document.activeElement as HTMLElement | null)?.blur(); setDrawer(true); }} onTerminal={openTerminal} onFocusPrompt={() => bar.current?.focus()}
-              onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} onAsk={ask} />
+              onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} />
             <Suspense fallback={null}>
               {mountAgent && (
                 <AgentSheet open={sheet} runs={runs} speaking={speaking} onClose={() => setSheet(false)}

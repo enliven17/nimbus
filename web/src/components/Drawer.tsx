@@ -1,12 +1,13 @@
 import { AnimatePresence, m } from "motion/react";
 import { Search, SquareTerminal, X } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addToDock, buildTiles, launchCounts, recordLaunch, type Folder } from "../lib/apps";
 import { classifySwipe } from "../lib/gesture";
 import { spring } from "../lib/motion";
 import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { native, type App } from "../native";
-import { AppMenu, FolderSheet, RenameSheet } from "./apps/FolderSheet";
+import { AppMenu, FolderMenu, FolderPicker, FolderSheet } from "./apps/FolderSheet";
 import Pager from "./apps/Pager";
 import { AppTile } from "./apps/Tiles";
 import { useGrid } from "./apps/useGrid";
@@ -19,13 +20,15 @@ interface Props {
   onTerminal: () => void;
 }
 
-/** All apps: slides in from the left, folders first, then by how often you open them. */
+/** All apps: slides in from the left, your folders first, then by how often you open them. */
 export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
   const [q, setQ] = useState("");
   const [folder, setFolder] = useState<Folder | null>(null);
-  const [rename, setRename] = useState<Folder | null>(null);
+  const [folderMenu, setFolderMenu] = useState<Folder | null>(null);
   const [menu, setMenu] = useState<App | null>(null);
-  const { folderNames } = usePrefs();
+  const [picking, setPicking] = useState<App | null>(null);
+  const { folders } = usePrefs();
+  const search = useSearchGuard(open);
   const dock = useDock(apps);
   const area = useRef<HTMLDivElement>(null);
   const grid = useGrid(area);
@@ -33,7 +36,7 @@ export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // Counts are read when the drawer opens, so the order does not shuffle under your finger
-  const tiles = useMemo(() => buildTiles(apps ?? [], launchCounts(), folderNames), [apps, folderNames, open]);
+  const tiles = useMemo(() => buildTiles(apps ?? [], launchCounts(), folders), [apps, folders, open]);
   const query = q.trim().toLowerCase();
   const found = useMemo(() => (query ? (apps ?? []).filter((a) => a.label.toLowerCase().includes(query)) : []), [apps, query]);
 
@@ -77,7 +80,7 @@ export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
             <div className="mx-auto flex w-full max-w-[960px] items-center gap-2 px-4">
               <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-surface/80 px-4">
                 <Search className="h-4 w-4 text-ink-faint" />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" autoComplete="off" aria-label="Search apps"
+                <input ref={search.ref} {...search.props} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" autoComplete="off" aria-label="Search apps"
                   className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-faint"
                   onKeyDown={(e) => { if (e.key === "Enter" && found[0]) launch(found[0]); }} />
               </label>
@@ -101,17 +104,19 @@ export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
                   <p className="mt-10 text-center text-[15px] text-ink-soft">No apps match "{q}"</p>
                 )
               ) : (
-                <Pager tiles={tiles} {...grid} onLaunch={launch} onMenu={setMenu} onFolder={setFolder} onRename={setRename} onFirstPage={(v) => (firstPage.current = v)} />
+                <Pager tiles={tiles} {...grid} onLaunch={launch} onMenu={setMenu} onFolder={setFolder} onRename={setFolderMenu} onFirstPage={(v) => (firstPage.current = v)} />
               )}
             </div>
           </m.div>
         )}
       </AnimatePresence>
       <FolderSheet folder={folder} onClose={() => setFolder(null)} onLaunch={launch} onMenu={setMenu} />
-      <RenameSheet folder={rename} onClose={() => setRename(null)} />
+      <FolderMenu folder={folderMenu} onClose={() => setFolderMenu(null)} />
+      <FolderPicker app={picking} onClose={() => setPicking(null)} />
       <AppMenu app={menu} onClose={() => setMenu(null)}
         onDock={(a) => { native.haptic("confirm"); setPrefs({ dock: addToDock(getPrefs().dock.length ? getPrefs().dock : dock, a.pkg) }); setMenu(null); }}
-        onInfo={(a) => { native.appInfo(a.pkg); setMenu(null); }} />
+        onInfo={(a) => { native.appInfo(a.pkg); setMenu(null); }}
+        onFolder={(a) => { setMenu(null); setPicking(a); }} />
     </>
   );
 }
@@ -127,4 +132,34 @@ function Skeleton() {
       ))}
     </div>
   );
+}
+
+/**
+ * The tap or swipe that opens the drawer can land a ghost click on the search field and pop the keyboard.
+ * So the field stays read only until a deliberate tap on it, well after the drawer finished opening.
+ */
+function useSearchGuard(open: boolean) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [armed, setArmed] = useState(false);
+  const openedAt = useRef(0);
+  useEffect(() => {
+    if (!open) return;
+    openedAt.current = Date.now();
+    setArmed(false);
+    (document.activeElement as HTMLElement | null)?.blur();
+  }, [open]);
+  const props = armed
+    ? {}
+    : {
+        readOnly: true,
+        inputMode: "none" as const,
+        onFocus: (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.blur(),
+        onPointerUp: () => {
+          if (Date.now() - openedAt.current < 400) return;
+          // drop readOnly right now and focus inside the same tap, so Android shows the keyboard
+          flushSync(() => setArmed(true));
+          ref.current?.focus();
+        },
+      };
+  return { ref, props };
 }

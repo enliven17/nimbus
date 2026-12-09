@@ -1,5 +1,5 @@
 import { m } from "motion/react";
-import { Plus } from "lucide-react";
+import { Plus, SquareTerminal } from "lucide-react";
 import { useMemo, useState } from "react";
 import { defaultDock, recordLaunch } from "../../lib/apps";
 import { usePrefs } from "../../lib/prefs";
@@ -13,18 +13,23 @@ export function useDock(apps: App[] | null): string[] {
   return useMemo(() => (dock.length ? dock : defaultDock(apps ?? [])), [dock, apps]);
 }
 
-/** Five favourite apps. Long press a slot to change it. */
-export default function Dock({ apps }: { apps: App[] | null }) {
+/** Five favourite apps. Long press a slot to change it. With the Terminal widget on, a small Terminal key sits at the end. */
+export default function Dock({ apps, onTerminal }: { apps: App[] | null; onTerminal?: () => void }) {
   const dock = useDock(apps);
   const [slot, setSlot] = useState<number | null>(null);
   const byPkg = useMemo(() => new Map((apps ?? []).map((a) => [a.pkg, a])), [apps]);
 
   return (
     <>
-      <div className="grid grid-cols-5 gap-1 rounded-[24px] p-2" style={{ background: "var(--bg-1)" }} role="toolbar" aria-label="Dock">
+      <div className={`grid gap-1 rounded-[24px] p-2 ${onTerminal ? "grid-cols-[repeat(5,minmax(0,1fr))_28px]" : "grid-cols-5"}`} style={{ background: "var(--bg-1)" }} role="toolbar" aria-label="Dock">
         {Array.from({ length: 5 }, (_, i) => (
           <Slot key={i} app={byPkg.get(dock[i] ?? "")} onEdit={() => setSlot(i)} />
         ))}
+        {onTerminal && (
+          <m.button whileTap={{ scale: 0.9 }} onClick={() => { native.haptic(); onTerminal(); }} aria-label="Open Terminal" className="grid place-items-center rounded-full text-ink-soft">
+            <SquareTerminal className="h-[18px] w-[18px]" strokeWidth={1.8} />
+          </m.button>
+        )}
       </div>
       <DockPicker slot={slot} apps={apps} dock={dock} onClose={() => setSlot(null)} />
     </>

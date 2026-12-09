@@ -9,14 +9,12 @@ import { drawAmbient, drawMotes, drawTrail, makeMotes, stepMotes, type Mote, typ
 const FONT_STACK = '"Roboto Mono", ui-monospace, monospace'
 const DUST_RGB: Record<Tone, RGB> = { dark: [150, 172, 205], light: [80, 92, 115] }
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
-const FPS = 30
-const SLEEP_AFTER = 3
 /** Backing pixels per CSS pixel: the glyphs stay crisp enough at 1.5 and cost about half of 2x. */
 const MAX_DPR = 1.5
 
-/** Animates while touched, moving with music, or for 3 s after a change; then holds a still frame with no loop at all. */
-export function asleep(sinceActive: number) {
-  return sinceActive >= SLEEP_AFTER
+/** Always moving while on screen: 24 fps at rest, 30 while touched or moving with music. `paused` (hidden, covered, battery saver) holds one still frame. */
+export function frameRate(active: boolean) {
+  return active ? 30 : 24
 }
 const START_TIME = 4
 const PARALLAX_PX = 14
@@ -66,8 +64,8 @@ const NO_POINTER: PointerState = { ripples: [], trail: [], touch: null, pointer:
 
 /**
  * Full-bleed animated ASCII creature over an ambient current, light shafts and parallax
- * dust; reacts to touch and music. 30 fps cap while awake, a still frame when idle, hidden
- * or reduced motion.
+ * dust; reacts to touch and music. 24 fps, 30 while touched or with music; a still frame
+ * when paused, hidden or reduced motion.
  */
 export default function AsciiBackground(props: AsciiBackgroundProps) {
   const { anchorX = 0.5, anchorY = 0.36, size = 0.18, paused = false, interactive = true, className = '' } = props
@@ -98,7 +96,6 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     let dpr = 1
     let raf = 0
     let last = 0
-    let activeAt = 0
 
     const creature = () => CREATURE_MAP.get(live.current.creature) ?? CREATURE_LIST[0]!
     const pointer =
@@ -180,20 +177,18 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       if (document.hidden) return
       const t = touches()
       const playing = !!live.current.audio || level.bass + level.mid + level.high > 0.03
-      if (t.pointer || t.ripples.length || t.trail.length || playing) activeAt = time
-      if (asleep(time - activeAt)) return render()
+      const active = !!(t.pointer || t.ripples.length || t.trail.length || playing)
       raf = requestAnimationFrame(loop)
       if (!last) last = now
-      if (now - last < 1000 / FPS - 1) return
+      if (now - last < 1000 / frameRate(active) - 1) return
       step(Math.min(0.1, (now - last) / 1000))
       last = now
       render()
     }
 
-    /** Any pointer, audio, resize or theme change: animate again for a while, or redraw once when not animating. */
+    /** Restarts the loop (coming back from hidden), or redraws once when not animating. */
     const wake = () => {
       if (!running) return render()
-      activeAt = time
       if (raf || document.hidden) return
       last = 0
       raf = requestAnimationFrame(loop)
@@ -207,10 +202,7 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       wake()
     })
     observer.observe(canvas)
-    const opts = { passive: true } as const
     if (running) {
-      window.addEventListener('pointerdown', wake, opts)
-      window.addEventListener('pointermove', wake, opts)
       document.addEventListener('visibilitychange', wake)
       wake()
     }
@@ -218,8 +210,6 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       cancelAnimationFrame(raf)
       observer.disconnect()
       pointer?.dispose()
-      window.removeEventListener('pointerdown', wake)
-      window.removeEventListener('pointermove', wake)
       document.removeEventListener('visibilitychange', wake)
       redraw.current = () => {}
     }

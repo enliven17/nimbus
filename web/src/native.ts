@@ -106,6 +106,8 @@ export interface Usage {
   session?: UsageWindow | null;
   week?: UsageWindow | null;
   error?: string;
+  /** Last good numbers re-sent after a failed refresh. */
+  stale?: boolean;
 }
 
 export interface PhoneNotification {

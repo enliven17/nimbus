@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { App } from "../native";
-import { addToDock, buildTiles, defaultDock, paginate, setDockSlot } from "./apps";
+import { addToDock, addToFolder, buildTiles, defaultDock, paginate, removeFromFolders, renameFolder, setDockSlot, ungroupFolder } from "./apps";
 import { classifySwipe } from "./gesture";
 import { headline, partOfDay, type HeadlineContext } from "./headlines";
 import { parseMarkdown } from "./markdown";
@@ -55,11 +55,30 @@ describe("headlines", () => {
 
 describe("apps", () => {
   const apps = [app("Spotify", "music"), app("Tidal", "music"), app("Chess", "games"), app("Phone"), app("Messages"), app("Camera"), app("Chrome")];
-  it("folds categories with 2+ apps into folders first", () => {
-    const tiles = buildTiles(apps, { "p.chrome": 9 }, { music: "Tunes" });
-    expect(tiles[0]).toMatchObject({ kind: "folder", id: "music", name: "Tunes" });
+  it("shows apps by use with no automatic folders", () => {
+    const tiles = buildTiles(apps, { "p.chrome": 9 });
+    expect(tiles.every((t) => t.kind === "app")).toBe(true);
+    expect(tiles[0]).toMatchObject({ app: { label: "Chrome" } });
+    expect(tiles[1]).toMatchObject({ app: { label: "Camera" } });
+  });
+  it("puts the user's folders first and skips uninstalled apps", () => {
+    const tiles = buildTiles(apps, {}, [{ id: "f1", name: "Tunes", apps: ["p.spotify", "p.gone"] }, { id: "f2", name: "Empty", apps: ["p.gone"] }]);
+    expect(tiles[0]).toMatchObject({ kind: "folder", name: "Tunes" });
+    if (tiles[0].kind === "folder") expect(tiles[0].apps.map((x) => x.label)).toEqual(["Spotify"]);
     expect(tiles.filter((t) => t.kind === "folder")).toHaveLength(1);
-    expect(tiles[1]).toMatchObject({ kind: "app", app: { label: "Chrome" } });
+    expect(tiles.some((t) => t.kind === "app" && t.app.label === "Spotify")).toBe(false);
+  });
+  it("edits folders immutably", () => {
+    const start = [{ id: "a", name: "Work", apps: ["p.x"] }];
+    const made = addToFolder(start, "p.y", { name: " Fun " }, "b");
+    expect(made).toEqual([{ id: "a", name: "Work", apps: ["p.x"] }, { id: "b", name: "Fun", apps: ["p.y"] }]);
+    // moving the only app out drops the emptied folder
+    expect(addToFolder(made, "p.x", { id: "b" }, "z")).toEqual([{ id: "b", name: "Fun", apps: ["p.y", "p.x"] }]);
+    expect(renameFolder(made, "a", "Jobs")[0].name).toBe("Jobs");
+    expect(renameFolder(made, "a", "  ")[0].name).toBe("Work");
+    expect(ungroupFolder(made, "a")).toEqual([made[1]]);
+    expect(removeFromFolders(made, "p.y")).toEqual(start);
+    expect(start).toEqual([{ id: "a", name: "Work", apps: ["p.x"] }]);
   });
   it("pages and picks a dock", () => {
     expect(paginate([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
@@ -116,6 +135,11 @@ describe("pure helpers", () => {
     expect(p.usage).toBe("both");
     expect(p.theme).toBe("album");
     expect(p.moveWithMusic).toBe(true);
+    // original icons by default, and once for saves from before the change
+    expect(loadPrefs(null).themedIcons).toBe(false);
+    expect(loadPrefs(JSON.stringify({ themedIcons: true })).themedIcons).toBe(false);
+    expect(loadPrefs(JSON.stringify({ themedIcons: true, prefsVersion: 2 })).themedIcons).toBe(true);
+    expect(loadPrefs(JSON.stringify({ folders: [{ id: "a", name: "W", apps: [] }, { id: "b", name: "X", apps: ["p"] }, 3] })).folders).toEqual([{ id: "b", name: "X", apps: ["p"] }]);
     expect(p.dock.every((d) => typeof d === "string")).toBe(true);
   });
 });

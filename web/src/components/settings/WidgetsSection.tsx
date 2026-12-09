@@ -11,7 +11,6 @@ const LABELS: Record<WidgetId, string> = {
   battery: "Battery",
   ai: "AI progress",
   terminal: "Terminal",
-  prompts: "Prompt ideas",
 };
 
 export default function WidgetsSection() {
