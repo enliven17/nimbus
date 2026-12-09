@@ -34,16 +34,18 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
   };
 
   return (
-    <div className="pt-safe pb-safe relative flex h-full flex-col px-6">
-      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 24 }} className="mx-auto mt-6">
-        <MarbledFluidOrb size={120} speed={installing || waitingBrowser ? 2 : 1} />
+    <div className="pt-safe pb-safe no-scrollbar relative flex h-full flex-col overflow-y-auto px-6">
+      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 24 }} className={`mx-auto ${waitingBrowser ? "mt-2" : "mt-6"}`}>
+        <MarbledFluidOrb size={waitingBrowser ? 64 : 120} speed={installing || waitingBrowser ? 2 : 1} />
       </motion.div>
 
-      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, type: "spring", stiffness: 260, damping: 28 }} className="mt-6">
+      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, type: "spring", stiffness: 260, damping: 28 }} className={waitingBrowser ? "mt-3" : "mt-6"}>
         <h1 className="text-[34px] font-normal leading-[1.08] tracking-[-0.03em]">Your phone,<br />run by Claude</h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
-          Ask in plain words. Orb opens apps, sets alarms, drafts messages and pins what matters to your home screen.
-        </p>
+        {!waitingBrowser && (
+          <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
+            Ask in plain words. Orb opens apps, sets alarms, drafts messages and pins what matters to your home screen.
+          </p>
+        )}
       </motion.div>
 
       <div className="glass mt-6 rounded-[26px] p-2 shadow-card">
@@ -81,7 +83,7 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
           <motion.div key="code" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-3">
             <p className="text-[14px] text-ink-soft">Finish signing in in your browser. If it shows a code, paste it here.</p>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { native.loginCode(code); setCode(""); } }}>
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste code" autoComplete="off"
+              <input value={code} onChange={(e) => setCode(e.target.value)} onFocus={(e) => setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300)} placeholder="Paste code" autoComplete="off"
                 className="glass h-14 min-w-0 flex-1 rounded-full px-5 text-[16px] outline-none placeholder:text-ink-faint" />
               <button type="submit" className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-white disabled:opacity-40" disabled={!code.trim()}>Send</button>
             </form>
