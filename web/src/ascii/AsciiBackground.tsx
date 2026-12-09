@@ -10,6 +10,13 @@ const FONT_STACK = '"Roboto Mono", ui-monospace, monospace'
 const DUST_RGB: Record<Tone, RGB> = { dark: [150, 172, 205], light: [80, 92, 115] }
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 const FPS = 30
+const IDLE_FPS = 24
+const IDLE_AFTER = 10
+
+/** 30 fps while touched or moving with music, 24 fps after 10 s of neither (saves battery on idle home). */
+export function frameRate(sinceActive: number) {
+  return sinceActive < IDLE_AFTER ? FPS : IDLE_FPS
+}
 const START_TIME = 4
 const PARALLAX_PX = 14
 
@@ -90,6 +97,7 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     let dpr = 1
     let raf = 0
     let last = 0
+    let activeAt = 0
 
     const creature = () => CREATURE_MAP.get(live.current.creature) ?? CREATURE_LIST[0]!
     const pointer =
@@ -173,7 +181,9 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
         return
       }
       if (!last) last = now
-      if (now - last < 1000 / FPS - 1) return
+      const t = touches()
+      if (t.pointer || t.ripples.length || t.trail.length || level.bass + level.mid + level.high > 0.03) activeAt = time
+      if (now - last < 1000 / frameRate(time - activeAt) - 1) return
       step(Math.min(0.1, (now - last) / 1000))
       last = now
       render()

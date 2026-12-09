@@ -139,3 +139,12 @@ describe('frame effects', () => {
     expect(startled).not.toEqual(still)
   })
 })
+
+import { frameRate } from './AsciiBackground'
+describe('frameRate', () => {
+  it('drops to 24 fps after 10 s without touch or music', () => {
+    expect(frameRate(0)).toBe(30)
+    expect(frameRate(9.9)).toBe(30)
+    expect(frameRate(10)).toBe(24)
+  })
+})
