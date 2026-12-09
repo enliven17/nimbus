@@ -20,7 +20,9 @@ interface Props {
 function status(p: Provider, busy: boolean, step: InstallStep | null) {
   if (busy) return step?.name === p.id ? step.line ?? "Installing" : "Signing in";
   const where = p.interactive ? ", opens in terminal" : "";
-  if (p.connected) return (p.selected ? "In use" : "Connected") + where;
+  // On-device models always name the model they run
+  const model = p.download ? `, ${p.maker.split(",")[0]}` : "";
+  if (p.connected) return (p.selected ? "In use" : "Connected") + model + where;
   return (p.installed ? "Not connected" : p.maker) + where;
 }
 

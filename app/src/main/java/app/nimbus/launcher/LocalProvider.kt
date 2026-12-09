@@ -24,7 +24,7 @@ import kotlin.concurrent.thread
 object LocalProvider : Provider {
     override val id = "local"
     override val name = "Offline AI"
-    override val maker = "On device, 1.1 GB download"
+    override val maker = "Qwen2.5 1.5B, on device, 1.1 GB download"
     override val installScript = "set -e; apk add --no-progress llama-server libggml-cpu"
 
     // Qwen2.5-1.5B-Instruct, Apache-2.0, pinned to a commit so the checksum stays valid
