@@ -140,11 +140,11 @@ describe('frame effects', () => {
   })
 })
 
-import { frameRate } from './AsciiBackground'
-describe('frameRate', () => {
-  it('drops to 24 fps after 10 s without touch or music', () => {
-    expect(frameRate(0)).toBe(30)
-    expect(frameRate(9.9)).toBe(30)
-    expect(frameRate(10)).toBe(24)
+import { asleep } from './AsciiBackground'
+describe('asleep', () => {
+  it('holds a still frame 3 s after the last touch, music or change', () => {
+    expect(asleep(0)).toBe(false)
+    expect(asleep(2.9)).toBe(false)
+    expect(asleep(3)).toBe(true)
   })
 })

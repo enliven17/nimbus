@@ -27,7 +27,9 @@ class MainActivity : Activity() {
         requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600)
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        Hub.init(this)
+        // Hub setup (~150 ms of class loading) overlaps with WebView creation, the slowest part of a cold start
+        val app = applicationContext
+        val hub = kotlin.concurrent.thread(name = "hub-init") { Hub.init(app) }
         if (isAssist(intent)) Hub.requestAssist()
         window.setDecorFitsSystemWindows(false)
 
@@ -57,6 +59,12 @@ class MainActivity : Activity() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
                     loader.shouldInterceptRequest(request.url)
 
+                // The page's renderer was killed (low memory): rebuild instead of crashing the launcher
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    recreate()
+                    return true
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     if (request.url.host == HOST) return false
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
@@ -77,6 +85,8 @@ class MainActivity : Activity() {
             v.onApplyWindowInsets(wi)
         }
         setContentView(web)
+        // The page's bridge calls need the Hub
+        hub.join()
         Hub.sink = ::send
         web.loadUrl("https://$HOST/assets/web/index.html")
     }
@@ -90,6 +100,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        web.removeCallbacks(idleTrim)
         web.onResume()
         web.resumeTimers()
         Hub.sink = ::send
@@ -114,8 +125,12 @@ class MainActivity : Activity() {
         // Freeze the page's timers and rendering while another app is in front; this is most of the idle battery cost
         web.onPause()
         web.pauseTimers()
+        web.postDelayed(idleTrim, IDLE_TRIM_MS)
         super.onPause()
     }
+
+    /** Long behind another app: the page lets go of what it can rebuild (the orb's WebGL context). */
+    private val idleTrim = Runnable { send("trim", """{"reason":"idle"}""") }
 
     /** Leaving with the keyboard up would otherwise leave the prompt floating mid-screen on return. */
     private fun closeKeyboard() {
@@ -158,13 +173,18 @@ class MainActivity : Activity() {
     @Deprecated("Launcher handles back itself")
     override fun onBackPressed() = send("back", "{}")
 
-    // Offline AI holds about a gigabyte while loaded; give it back when Android runs short
+    // Offline AI holds about a gigabyte while loaded; give it back when Android runs short, with every cache we can rebuild
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) LocalProvider.onLowMemory()
+        if (level < TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_UI_HIDDEN) return
+        LocalProvider.onLowMemory()
+        Hub.apps.forgetIcons()
+        Hub.wake.trim()
+        send("trim", """{"reason":"memory","level":$level}""")
     }
 
     override fun onDestroy() {
+        web.removeCallbacks(idleTrim)
         if (Hub.sink == ::send) Hub.sink = null
         web.destroy()
         super.onDestroy()
@@ -172,5 +192,6 @@ class MainActivity : Activity() {
 
     companion object {
         const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
+        const val IDLE_TRIM_MS = 30_000L
     }
 }

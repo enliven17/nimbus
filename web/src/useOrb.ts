@@ -12,8 +12,9 @@ function applyInsets(i: Insets) {
 }
 
 export function useOrb() {
-  const [state, setState] = useState<OrbState>(() => native.state());
-  const [step, setStep] = useState<InstallStep | null>(() => native.state().step);
+  // One state() call at start: it checks files natively and blocks the page while it does
+  const [state, setState] = useState<OrbState>(native.state);
+  const [step, setStep] = useState<InstallStep | null>(() => state.step);
   const [cards, setCards] = useState<Card[]>(() => native.cards());
   const [runs, dispatch] = useReducer(reduceRuns, []);
   const [login, setLogin] = useState<Login>({ stage: "idle" });
@@ -48,10 +49,14 @@ export function useOrb() {
   return { state, step, cards, runs, login, running, setLogin, reset };
 }
 
+/** Runs `fn` once the page is idle (after first paint, or after the return-home animation). */
+export const whenIdle = (fn: () => void, timeout = 400) =>
+  "requestIdleCallback" in window ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, 50);
+
 /** Installed apps, loaded after first paint and refreshed when the launcher comes back. */
 export function useApps() {
   const [apps, setApps] = useState<App[] | null>(null);
-  const load = useCallback(() => setTimeout(() => setApps(native.apps()), 0), []);
+  const load = useCallback(() => void whenIdle(() => setApps(native.apps())), []);
   useEffect(() => {
     load();
     return on("resume", load);

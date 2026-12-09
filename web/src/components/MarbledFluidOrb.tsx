@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { getTheme, subscribeTheme } from "../lib/activeTheme";
 import { isPowerSave, isStill, subscribeLifecycle } from "../lib/lifecycle";
 import { orbColors } from '../lib/theme';
+import { on } from "../native";
 
 export interface MarbledFluidOrbProps {
   className?: string;
@@ -10,6 +11,10 @@ export interface MarbledFluidOrbProps {
   speed?: number;
   /** Animate. Off draws one still frame (used when another orb is already moving on screen). */
   live?: boolean;
+  /** Also animate for this many ms after mounting, then hold still unless `live`. */
+  intro?: number;
+  /** Gets the last frame as a PNG data URL when the WebGL context is released, to show in its place. */
+  onPoster?: (url: string) => void;
 }
 
 const vertexShader = `
@@ -167,14 +172,18 @@ const UNIFORMS = ["uPeach", "uPink", "uCoral", "uViolet", "uLilac"] as const;
 
 /** Frame budget: 30 fps while busy, 15 fps idle. */
 const frameMs = (speed: number) => (speed > 1 ? 1000 / 30 : 1000 / 15);
+/** Hidden or under a sheet this long: give the WebGL context back and keep a picture of the last frame. */
+const RELEASE_AFTER_MS = 30_000;
 
-export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0, live = false }: MarbledFluidOrbProps) {
+export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0, live = false, intro = 0, onPoster }: MarbledFluidOrbProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Refs, so changing speed or live does not rebuild the WebGL scene
   const speedRef = useRef(speed);
   speedRef.current = speed;
   const liveRef = useRef(live);
   liveRef.current = live;
+  const posterRef = useRef(onPoster);
+  posterRef.current = onPoster;
   const kick = useRef<() => void>(() => {});
 
   useEffect(() => kick.current(), [live, speed]);
@@ -182,16 +191,13 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const width = container.clientWidth || size;
-    const height = container.clientHeight || size;
+    const dims = () => [container.clientWidth || size, container.clientHeight || size] as const;
+    const [width, height] = dims();
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
     camera.position.set(0, 0, 4.4);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    container.appendChild(renderer.domElement);
+    let renderer: THREE.WebGLRenderer | null = null;
 
     const group = new THREE.Group();
     scene.add(group);
@@ -211,14 +217,26 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
     let target = colors();
     let shaderTime = 0;
     let last = performance.now();
+    const introUntil = last + intro;
     let visible = true;
     let timer = 0;
     let raf = 0;
+    let release = 0;
     let dragging = false;
     let prev = { x: 0, y: 0 };
     let spin = { x: 0, y: 0.0035 };
 
+    const attach = () => {
+      if (renderer) return;
+      const [w, h] = dims();
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(w, h);
+      container.appendChild(renderer.domElement);
+    };
+
     const draw = (blend: number) => {
+      if (!renderer) return;
       UNIFORMS.forEach((name, i) => (material.uniforms[name].value as THREE.Vector3).lerp(tmp.set(...target[i]), blend));
       renderer.render(scene, camera);
     };
@@ -241,8 +259,9 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
 
     // setTimeout paces frames, so idle seconds cost a handful of callbacks instead of 60
     function schedule() {
-      if (timer || raf) return;
-      if (!liveRef.current || !visible || isStill() || isPowerSave()) return;
+      if (timer || raf || !renderer) return;
+      const wanted = liveRef.current || performance.now() < introUntil;
+      if (!wanted || !visible || isStill() || isPowerSave()) return;
       timer = window.setTimeout(() => {
         timer = 0;
         raf = requestAnimationFrame(step);
@@ -253,11 +272,39 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
       cancelAnimationFrame(raf);
       timer = raf = 0;
     };
+
+    /** Frees the WebGL context; the caller shows the last frame as a picture until it comes back. */
+    const detach = () => {
+      if (!renderer) return;
+      stop();
+      // Read back in the same task as the render, so no preserveDrawingBuffer is needed
+      renderer.render(scene, camera);
+      posterRef.current?.(renderer.domElement.toDataURL());
+      renderer.domElement.remove();
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer = null;
+    };
+
+    /** Seen and asked to move (or just seen again): rebuild a released context first. */
     kick.current = () => {
+      if (!renderer && !isStill()) {
+        attach();
+        draw(1);
+      }
       last = performance.now();
       schedule();
     };
 
+    /** Still for long (behind another app or under a sheet): release, keeping a picture of the last frame. */
+    const onLifecycle = () => {
+      clearTimeout(release);
+      if (!isStill()) return kick.current();
+      stop();
+      release = window.setTimeout(() => isStill() && detach(), RELEASE_AFTER_MS);
+    };
+
+    attach();
     draw(1);
     schedule();
 
@@ -266,7 +313,9 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
       // a still orb jumps straight to the new colours; a live one blends in its next frames
       if (!timer && !raf) draw(1);
     });
-    const offLife = subscribeLifecycle(() => (isStill() ? stop() : kick.current()));
+    const offLife = subscribeLifecycle(onLifecycle);
+    // Android is short of memory: let go now, it comes back the next time home is shown
+    const offTrim = on("trim", detach);
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
       if (visible) kick.current();
@@ -275,12 +324,11 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
     io.observe(container);
 
     const ro = new ResizeObserver(() => {
-      const w = container.clientWidth || size;
-      const h = container.clientHeight || size;
+      const [w, h] = dims();
       if (!w || !h) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer?.setSize(w, h);
       draw(1);
     });
     ro.observe(container);
@@ -308,17 +356,22 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
 
     return () => {
       stop();
+      clearTimeout(release);
       offTheme();
       offLife();
+      offTrim();
       io.disconnect();
       ro.disconnect();
       container.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
+      if (renderer) {
+        renderer.domElement.remove();
+        renderer.dispose();
+        renderer.forceContextLoss();
+      }
       geometry.dispose();
       material.dispose();
-      renderer.dispose();
     };
   }, [size]);
 

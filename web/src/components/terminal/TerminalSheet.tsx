@@ -1,6 +1,6 @@
 import { m, useDragControls } from "motion/react";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { sheetMotion, shouldDismiss } from "../../lib/motion";
 import type { Theme } from "../../lib/theme";
 import { native } from "../../native";
@@ -27,20 +27,21 @@ interface Props {
 }
 
 const HINT_KEY = "orb.termHint";
+/** Module level, so a remounted sheet never types the same command twice. */
+let sentKey: number | null = null;
 
-/** Full-screen shell into the phone's Linux system. Stays mounted after first open so the session survives. */
+/** Full-screen shell into the phone's Linux system. The native session outlives this view, which may unmount when closed. */
 export default function TerminalSheet({ open, onClose, theme, signIn, command }: Props) {
   const x = useXterm(theme, open);
   const drag = useDragControls();
-  const sent = useRef<number | null>(null);
   const [hint] = useState(() => localStorage.getItem(HINT_KEY) !== "1");
 
   useEffect(() => localStorage.setItem(HINT_KEY, "1"), []);
 
   // Type a requested command once the shell is up; a fresh shell needs a moment to print its prompt
   useEffect(() => {
-    if (!command || !x.ready || sent.current === command.key) return;
-    sent.current = command.key;
+    if (!command || !x.ready || sentKey === command.key) return;
+    sentKey = command.key;
     const id = setTimeout(() => native.termWrite(command.command + "\r"), 400);
     return () => clearTimeout(id);
   }, [command, x.ready]);

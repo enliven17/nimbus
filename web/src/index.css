@@ -90,7 +90,8 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   position: absolute;
   border-radius: 9999px;
   will-change: transform;
-  animation: drift 20s ease-in-out infinite alternate;
+  /* Two legs (out and back) then rest, so an idle home costs no compositor frames */
+  animation: drift 20s ease-in-out 2 alternate both;
 }
 @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(28px, -22px, 0) scale(1.1); } }
 
@@ -158,7 +159,8 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   inset: 0;
   background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
   transform: translateX(-100%);
-  animation: sweep 1.8s ease-in-out infinite;
+  /* A few passes when charging starts or home appears, not forever */
+  animation: sweep 1.8s ease-in-out 3;
 }
 @keyframes sweep { to { transform: translateX(100%); } }
 

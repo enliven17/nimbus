@@ -92,6 +92,9 @@ class Wake(
     /** Re-evaluates the rules off the main thread (loading the model takes a moment). */
     fun update() = worker.execute(::reconcile)
 
+    /** Memory is short: free the model unless it is listening right now (it reloads on the next start). */
+    fun trim() = worker.execute { synchronized(this) { if (speech == null) { model?.close(); model = null } } }
+
     /** Command listening starts now: release the mic before the system recognizer opens it. */
     @Synchronized fun stopNow() = stopSpeech()
 

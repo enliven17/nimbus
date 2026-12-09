@@ -23,6 +23,9 @@ interface Props {
   onPickBot: () => void;
 }
 
+/** Older turns stay in the session but leave the DOM, so a long chat does not grow the page forever. */
+const MAX_TURNS = 40;
+
 /** The conversation: each prompt, the steps the AI took on the phone, and its reply. */
 export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, live, onPickBot }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -94,9 +97,10 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
               {bot ? `Say hi to ${bot.name}. ${bot.vibe}.` : "Ask below. Your AI can open apps, set alarms, plan your day and more."}
             </p>
           )}
-          {runs.map((run, i) => (
-            <RunView key={i} run={run} instant={i < settled} />
-          ))}
+          {runs.slice(-MAX_TURNS).map((run, i, shown) => {
+            const at = runs.length - shown.length + i;
+            return <RunView key={at} run={run} instant={at < settled} />;
+          })}
           <div style={{ height: "calc(110px + var(--sab))" }} />
         </div>
       </div>

@@ -95,7 +95,7 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
         {bot ? (
           <div ref={orb} className="grid h-[38px] w-[46px] shrink-0 place-items-center"><BotAvatar bot={bot} mood={botMood} size={8} live={botLive} /></div>
         ) : (
-          <Orb ref={orb} size={38} busy={running || voice.listening} live />
+          <Orb ref={orb} size={38} busy={running || voice.listening} live={running || voice.listening || focused} intro={2500} />
         )}
         <input
           ref={input}

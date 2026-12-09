@@ -35,6 +35,18 @@ function useLatch(v: boolean) {
   return seen.current;
 }
 
+/** Like useLatch, but lets go after the layer has been closed for `keep` ms, so its DOM (and xterm) is freed. */
+function useMounted(open: boolean, keep = 30_000) {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  useEffect(() => {
+    if (open || !mounted) return;
+    const t = setTimeout(() => setMounted(false), keep);
+    return () => clearTimeout(t);
+  }, [open, mounted, keep]);
+  return mounted || open;
+}
+
 /** Speaks each finished reply when the user turned that on. */
 function useReadAloud(runs: Run[], enabled: boolean) {
   // runs are immutable, so the finished run object itself marks what was already read
@@ -102,7 +114,7 @@ export default function App() {
     const t = setTimeout(() => {
       setSplash(false);
       preload();
-    }, 900);
+    }, 500);
     return () => clearTimeout(t);
   }, []);
 
@@ -178,9 +190,10 @@ export default function App() {
   const reactive = prefs.moveWithMusic && !!media.playing && !setup && !covered && !lifecyclePaused && !powerSave;
   useMusicReactive(reactive);
   const mountAgent = useLatch(sheet);
-  const mountSettings = useLatch(settings);
-  const mountTerminal = useLatch(terminal);
-  const mountPicker = useLatch(picker);
+  const mountSettings = useMounted(settings);
+  // The shell keeps running natively and replays its recent output when the terminal mounts again
+  const mountTerminal = useMounted(terminal);
+  const mountPicker = useMounted(picker);
 
   return (
     <LazyMotion features={loadFeatures} strict>

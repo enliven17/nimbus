@@ -30,7 +30,8 @@ object Hub {
     @Volatile private var installStep: JSONObject? = null
     @Volatile private var installError: String? = null
 
-    fun init(context: Context) {
+    /** Synchronized: the activity starts this on a worker thread while the WebView loads, then waits for it. */
+    @Synchronized fun init(context: Context) {
         if (::linux.isInitialized) return
         val ctx = context.applicationContext
         val prefs = ctx.getSharedPreferences("nimbus", Context.MODE_PRIVATE)

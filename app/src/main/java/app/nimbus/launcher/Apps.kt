@@ -13,8 +13,27 @@ data class AppEntry(val label: String, val pkg: String, val category: String)
 
 class Apps(private val ctx: Context) {
     private val icons = ConcurrentHashMap<String, ByteArray>()
+    /** Reading every label costs tens of ms; the page asks on each return home, so keep it until a package changes. */
+    @Volatile private var cached: List<AppEntry>? = null
 
-    fun list(): List<AppEntry> {
+    init {
+        val changed = object : android.content.BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                cached = null
+                i.data?.schemeSpecificPart?.let { icons.remove(it); monos.remove(it) }
+            }
+        }
+        val pkgs = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        ctx.registerReceiver(changed, pkgs)
+        ctx.registerReceiver(changed, android.content.IntentFilter(Intent.ACTION_LOCALE_CHANGED))
+    }
+
+    fun list(): List<AppEntry> = cached ?: load().also { cached = it }
+
+    private fun load(): List<AppEntry> {
         val pm = ctx.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(intent, 0)
@@ -62,7 +81,7 @@ class Apps(private val ctx: Context) {
         d.setBounds(0, 0, size, size)
         d.draw(Canvas(bmp))
         ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }.getOrNull()?.also { icons[pkg] = it }
+    }.getOrNull()?.also { remember(icons, pkg, it) }
 
     private val monos = ConcurrentHashMap<String, ByteArray>()
 
@@ -90,7 +109,7 @@ class Apps(private val ctx: Context) {
             whiten(bmp, byLuminance = true)
         }
         ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-    }.getOrNull()?.also { monos[pkg] = it }
+    }.getOrNull()?.also { remember(monos, pkg, it) }
 
     /** Turns pixels white, keeping alpha (or, for flat icons, using darkness as alpha so the logo shows). */
     private fun whiten(bmp: Bitmap, byLuminance: Boolean) {
@@ -109,4 +128,15 @@ class Apps(private val ctx: Context) {
     }
 
     fun forgetIcons() { icons.clear(); monos.clear() }
+
+    // shortcut: drops the whole map at the cap instead of LRU; the WebView's own image cache (max-age) covers most hits anyway
+    private fun remember(map: ConcurrentHashMap<String, ByteArray>, pkg: String, png: ByteArray) {
+        if (map.size >= MAX_ICONS) map.clear()
+        map[pkg] = png
+    }
+
+    private companion object {
+        /** About 15 KB each: a few MB at most per map. */
+        const val MAX_ICONS = 200
+    }
 }

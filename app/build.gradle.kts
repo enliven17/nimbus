@@ -13,18 +13,35 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // One APK per ABI (phones get arm64, the emulator x86_64) plus a universal one with both
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 
-    // proot and its loader are run as executables from nativeLibraryDir, so they must be extracted
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            // proot and its loader are run as executables from nativeLibraryDir, so they must be extracted
+            useLegacyPackaging = true
+            // Only the two ABIs above, also in the universal APK (Vosk and JNA ship 32-bit and MIPS ones too)
+            excludes += listOf("lib/armeabi-v7a/**", "lib/armeabi/**", "lib/x86/**", "lib/mips/**", "lib/mips64/**")
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

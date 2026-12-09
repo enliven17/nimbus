@@ -10,12 +10,13 @@ const FONT_STACK = '"Roboto Mono", ui-monospace, monospace'
 const DUST_RGB: Record<Tone, RGB> = { dark: [150, 172, 205], light: [80, 92, 115] }
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 const FPS = 30
-const IDLE_FPS = 24
-const IDLE_AFTER = 10
+const SLEEP_AFTER = 3
+/** Backing pixels per CSS pixel: the glyphs stay crisp enough at 1.5 and cost about half of 2x. */
+const MAX_DPR = 1.5
 
-/** 30 fps while touched or moving with music, 24 fps after 10 s of neither (saves battery on idle home). */
-export function frameRate(sinceActive: number) {
-  return sinceActive < IDLE_AFTER ? FPS : IDLE_FPS
+/** Animates while touched, moving with music, or for 3 s after a change; then holds a still frame with no loop at all. */
+export function asleep(sinceActive: number) {
+  return sinceActive >= SLEEP_AFTER
 }
 const START_TIME = 4
 const PARALLAX_PX = 14
@@ -65,8 +66,8 @@ const NO_POINTER: PointerState = { ripples: [], trail: [], touch: null, pointer:
 
 /**
  * Full-bleed animated ASCII creature over an ambient current, light shafts and parallax
- * dust; reacts to touch and music. 30 fps cap, pauses while hidden, one still frame for
- * reduced motion.
+ * dust; reacts to touch and music. 30 fps cap while awake, a still frame when idle, hidden
+ * or reduced motion.
  */
 export default function AsciiBackground(props: AsciiBackgroundProps) {
   const { anchorX = 0.5, anchorY = 0.36, size = 0.18, paused = false, interactive = true, className = '' } = props
@@ -108,7 +109,7 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       const rect = canvas.getBoundingClientRect()
       const width = Math.max(1, Math.round(rect.width))
       const height = Math.max(1, Math.round(rect.height))
-      dpr = Math.min(2, window.devicePixelRatio || 1)
+      dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1)
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       const cw = width < 600 ? 8 : width < 1100 ? 9 : 10
@@ -175,35 +176,51 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     }
 
     const loop = (now: number) => {
-      raf = requestAnimationFrame(loop)
-      if (document.hidden) {
-        last = 0
-        return
-      }
-      if (!last) last = now
+      raf = 0
+      if (document.hidden) return
       const t = touches()
-      if (t.pointer || t.ripples.length || t.trail.length || level.bass + level.mid + level.high > 0.03) activeAt = time
-      if (now - last < 1000 / frameRate(time - activeAt) - 1) return
+      const playing = !!live.current.audio || level.bass + level.mid + level.high > 0.03
+      if (t.pointer || t.ripples.length || t.trail.length || playing) activeAt = time
+      if (asleep(time - activeAt)) return render()
+      raf = requestAnimationFrame(loop)
+      if (!last) last = now
+      if (now - last < 1000 / FPS - 1) return
       step(Math.min(0.1, (now - last) / 1000))
       last = now
       render()
     }
 
+    /** Any pointer, audio, resize or theme change: animate again for a while, or redraw once when not animating. */
+    const wake = () => {
+      if (!running) return render()
+      activeAt = time
+      if (raf || document.hidden) return
+      last = 0
+      raf = requestAnimationFrame(loop)
+    }
+
     resize()
     render()
-    redraw.current = () => {
-      if (!running) render()
-    }
+    redraw.current = wake
     const observer = new ResizeObserver(() => {
       resize()
-      render()
+      wake()
     })
     observer.observe(canvas)
-    if (running) raf = requestAnimationFrame(loop)
+    const opts = { passive: true } as const
+    if (running) {
+      window.addEventListener('pointerdown', wake, opts)
+      window.addEventListener('pointermove', wake, opts)
+      document.addEventListener('visibilitychange', wake)
+      wake()
+    }
     return () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
       pointer?.dispose()
+      window.removeEventListener('pointerdown', wake)
+      window.removeEventListener('pointermove', wake)
+      document.removeEventListener('visibilitychange', wake)
       redraw.current = () => {}
     }
   }, [anchorX, anchorY, size, reduce, paused, interactive])

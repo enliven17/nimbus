@@ -17,8 +17,29 @@ class Terminal(
 
     val isOpen get() = proc != null
 
+    /** The latest output, replayed when the page builds a new view of a running session (closed sheets unmount). */
+    private val tail = java.io.ByteArrayOutputStream()
+
+    private fun data(bytes: ByteArray, n: Int) =
+        emit("term", JSONObject().put("type", "data").put("data", Base64.encodeToString(bytes, 0, n, Base64.NO_WRAP)))
+
+    /** Under one lock with the replay, so no chunk is shown twice or lost between them. */
+    private fun forward(buf: ByteArray, n: Int) = synchronized(tail) {
+        data(buf, n)
+        tail.write(buf, 0, n)
+        if (tail.size() > TAIL_BYTES * 2) {
+            val keep = tail.toByteArray().let { it.copyOfRange(it.size - TAIL_BYTES, it.size) }
+            tail.reset()
+            tail.write(keep)
+        }
+    }
+
     fun open(cols: Int, rows: Int) {
-        if (proc != null) return resize(cols, rows)
+        if (proc != null) {
+            synchronized(tail) { if (tail.size() > 0) tail.toByteArray().let { data(it, it.size) } }
+            return resize(cols, rows)
+        }
+        synchronized(tail) { tail.reset() }
         profile()
         val boot = "tty > $TTY_FILE; stty cols $cols rows $rows; cd /root; exec bash -l"
         val p = linux.start(listOf("script", "-q", "-c", boot, "/dev/null"), env())
@@ -31,7 +52,7 @@ class Terminal(
                 while (true) {
                     val n = stream.read(buf)
                     if (n < 0) break
-                    emit("term", JSONObject().put("type", "data").put("data", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP)))
+                    forward(buf, n)
                 }
             }
             val rc = runCatching { p.waitFor() }.getOrDefault(-1)
@@ -82,5 +103,6 @@ class Terminal(
 
     private companion object {
         const val TTY_FILE = "/tmp/.nimbus-tty"
+        const val TAIL_BYTES = 64 * 1024
     }
 }
