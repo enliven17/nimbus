@@ -37,6 +37,8 @@ export interface OrbState {
 export interface App {
   label: string;
   pkg: string;
+  /** games, music, video, photos, social, news, travel, work, tools, system or other. */
+  category?: string;
 }
 
 export type CardKindName = "event" | "travel" | "reminder" | "list" | "place" | "music" | "note" | "link";
@@ -80,6 +82,44 @@ export interface Media {
   speed?: number;
   playing?: boolean;
   art?: string | null;
+  /** Two hex colours picked from the cover, when there is one. */
+  colors?: [string, string] | null;
+}
+
+export interface BatteryState {
+  level: number;
+  charging: boolean;
+  full?: boolean;
+}
+
+export interface UsageWindow {
+  /** 0 to 100. */
+  percent: number;
+  /** ISO time the window resets. */
+  resetsAt: string;
+}
+
+export interface Usage {
+  available: boolean;
+  session?: UsageWindow | null;
+  week?: UsageWindow | null;
+  error?: string;
+}
+
+export interface PhoneNotification {
+  key: string;
+  pkg: string;
+  app: string;
+  title: string;
+  text: string;
+  time: number;
+  clearable: boolean;
+}
+
+export interface AudioLevels {
+  bass: number;
+  mid: number;
+  high: number;
 }
 
 export type MediaAction = "play" | "pause" | "toggle" | "next" | "previous";
@@ -126,6 +166,16 @@ interface Bridge {
   cancelListening(): void;
   speak(text: string): void;
   stopSpeaking(): void;
+  notificationAccess(): boolean;
+  notifications(): string;
+  openNotification(key: string): boolean;
+  expandNotifications(): void;
+  /** Battery saver is on. */
+  powerSave?(): boolean;
+  dismissNotification(key: string): boolean;
+  audioStart(): boolean;
+  audioStop(): void;
+  usage(force: boolean): void;
   media(): string;
   mediaRefresh(): void;
   mediaAccess(): void;
@@ -174,7 +224,7 @@ export const native = {
   insets: () => parse<Insets>(bridge.insets()),
   apps: () => parse<App[]>(bridge.apps()),
   cards: () => parse<Card[]>(bridge.cards()),
-  battery: () => parse<{ level: number; charging: boolean }>(bridge.battery()),
+  battery: () => parse<BatteryState>(bridge.battery()),
   launch: (pkg: string) => bridge.launch(pkg),
   appInfo: (pkg: string) => bridge.appInfo(pkg),
   openUrl: (url: string) => bridge.openUrl(url),
@@ -198,6 +248,15 @@ export const native = {
   cancelListening: () => bridge.cancelListening(),
   speak: (text: string) => bridge.speak(text),
   stopSpeaking: () => bridge.stopSpeaking(),
+  notificationAccess: () => bridge.notificationAccess(),
+  notifications: () => parse<PhoneNotification[]>(bridge.notifications()),
+  openNotification: (key: string) => bridge.openNotification(key),
+  expandNotifications: () => bridge.expandNotifications(),
+  powerSave: () => bridge.powerSave?.() ?? false,
+  dismissNotification: (key: string) => bridge.dismissNotification(key),
+  audioStart: () => bridge.audioStart(),
+  audioStop: () => bridge.audioStop(),
+  usage: (force = false) => bridge.usage(force),
   media: () => parse<Media>(bridge.media()),
   mediaRefresh: () => bridge.mediaRefresh(),
   mediaAccess: () => bridge.mediaAccess(),

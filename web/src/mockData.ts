@@ -1,5 +1,5 @@
 /** Sample data for the desktop browser mock. */
-import type { Card, Media, Provider } from "./native";
+import type { Card, Media, PhoneNotification, Provider } from "./native";
 
 const at = (h: number, m = 0, dayOffset = 0) => {
   const d = new Date();
@@ -40,10 +40,22 @@ const ART = `data:image/svg+xml,${encodeURIComponent(
 
 export const sampleMedia = (): Media => ({
   access: true, active: true, app: "com.spotify.music", title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming",
-  duration: 243_000, position: 61_000, updated: 0, speed: 1, playing: true, art: ART,
+  duration: 243_000, position: 61_000, updated: 0, speed: 1, playing: true, art: ART, colors: ["#ff9a62", "#7b4dff"],
 });
+
+export const sampleNotifications = (): PhoneNotification[] => [
+  { key: "n1", pkg: "com.example.messages", app: "Messages", title: "Deniz", text: "Running 10 min late, save me a seat", time: Date.now() - 4 * 60_000, clearable: true },
+  { key: "n2", pkg: "com.example.gmail", app: "Gmail", title: "Your order shipped", text: "Arrives Thursday", time: Date.now() - 40 * 60_000, clearable: true },
+  { key: "n3", pkg: "com.example.calendar", app: "Calendar", title: "Dentist tomorrow", text: "15:00 at Smile Studio", time: Date.now() - 2 * 3600_000, clearable: true },
+  { key: "n4", pkg: "com.example.whatsapp", app: "WhatsApp", title: "Family", text: "Mum: photos from Sunday", time: Date.now() - 3 * 3600_000, clearable: true },
+];
+
+const CATEGORY: Record<string, string> = {
+  Camera: "photos", Photos: "photos", Spotify: "music", YouTube: "video", WhatsApp: "social", Messages: "social",
+  Drive: "work", Gmail: "work", Calendar: "work", Notes: "work", Clock: "tools", Files: "tools",
+};
 
 export const sampleApps = [
   "Calendar", "Camera", "Chrome", "Clock", "Contacts", "Drive", "Files", "Gmail", "Maps", "Messages",
   "Phone", "Photos", "Play Store", "Settings", "Spotify", "YouTube", "WhatsApp", "Notes",
-].map((label) => ({ label, pkg: `com.example.${label.toLowerCase().replace(/\s/g, "")}` }));
+].map((label) => ({ label, pkg: `com.example.${label.toLowerCase().replace(/\s/g, "")}`, category: CATEGORY[label] }));

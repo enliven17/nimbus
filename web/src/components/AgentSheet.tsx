@@ -1,9 +1,10 @@
 import { AnimatePresence, m } from "motion/react";
-import { CheckCircle2, ChevronDown, Loader2, RotateCcw, VolumeX, XCircle } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ArrowDown, CheckCircle2, ChevronDown, Loader2, RotateCcw, VolumeX, XCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "../brand";
 import { native } from "../native";
 import { describe, type Run, type Step } from "../run";
+import Reply from "./chat/Reply";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -17,12 +18,34 @@ interface Props {
 /** The conversation: each prompt, the steps the AI took on the phone, and its reply. */
 export default function AgentSheet({ open, runs, speaking, onClose, onNewChat }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
-  const last = runs[runs.length - 1];
+  const content = useRef<HTMLDivElement>(null);
+  // Follows the reply as it grows, until the user scrolls up to read; scrolling back down re-attaches
+  const [stuck, setStuck] = useState(true);
+  const stuckRef = useRef(true);
+  stuckRef.current = stuck;
+  // Runs that were already finished when the sheet first mounted show instantly
+  const [settled, setSettled] = useState(() => runs.filter((r) => r.status !== "working").length);
+  if (runs.length === 0 && settled !== 0) setSettled(0);
 
   useEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [last?.text, last?.steps.length, runs.length, open]);
+    const inner = content.current;
+    if (!el || !inner) return;
+    const ro = new ResizeObserver(() => { if (stuckRef.current) el.scrollTop = el.scrollHeight; });
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => { if (open) setStuck(true); }, [open, runs.length]);
+
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) setStuck(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
+  };
+  const jump = () => {
+    const el = scroller.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    setStuck(true);
+  };
 
   const header = (
     <div className="flex items-center justify-between px-4 pb-2 pt-2">
@@ -50,18 +73,28 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat }:
 
   return (
     <Sheet open={open} onClose={onClose} header={header} full z="z-30" label="Conversation">
-      <div ref={scroller} className="no-scrollbar flex-1 overflow-y-auto px-4">
+      <div ref={scroller} onScroll={onScroll} className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-4">
+        <div ref={content} className="mx-auto max-w-[720px]">
         {runs.length === 0 && <p className="mt-16 text-center text-[15px] text-ink-soft">Ask below. Your AI can open apps, set alarms, plan your day and more.</p>}
-        {runs.map((run, i) => (
-          <RunView key={i} run={run} />
-        ))}
-        <div style={{ height: "calc(110px + var(--sab))" }} />
+          {runs.map((run, i) => (
+            <RunView key={i} run={run} instant={i < settled} />
+          ))}
+          <div style={{ height: "calc(110px + var(--sab))" }} />
+        </div>
       </div>
+      <AnimatePresence>
+        {!stuck && (
+          <m.button initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} onClick={jump} aria-label="Jump to latest"
+            className="absolute left-1/2 grid h-10 w-10 -translate-x-1/2 place-items-center rounded-full bg-ink text-paper" style={{ bottom: "calc(var(--sab) + 96px)" }}>
+            <ArrowDown className="h-4 w-4" />
+          </m.button>
+        )}
+      </AnimatePresence>
     </Sheet>
   );
 }
 
-function RunView({ run }: { run: Run }) {
+function RunView({ run, instant }: { run: Run; instant: boolean }) {
   const working = run.status === "working";
   return (
     <div className="py-3">
@@ -73,9 +106,9 @@ function RunView({ run }: { run: Run }) {
 
       {run.steps.length > 0 && <Steps steps={run.steps} />}
 
-      <div className="mt-3 text-[16px] leading-relaxed" aria-live="polite">
+      <div className="mt-3" aria-live="polite">
         {run.text ? (
-          <p className={`whitespace-pre-wrap ${working ? "caret" : ""}`}>{run.text}</p>
+          <Reply text={run.text} streaming={working} instant={instant} />
         ) : working && run.steps.length === 0 ? (
           <Thinking />
         ) : null}

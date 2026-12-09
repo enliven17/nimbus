@@ -20,6 +20,7 @@ export default {
         float: "none",
       },
       borderRadius: { "4xl": "28px" },
+      screens: { tab: "600px" },
     },
   },
   plugins: [],

@@ -4,10 +4,9 @@ const PROMPTS = ["What's on today?", "Set a 10 minute timer", "Play something ca
 
 export default function PromptChips({ onAsk }: { onAsk: (text: string) => void }) {
   return (
-    <div className="no-scrollbar -mx-2 flex gap-2 overflow-x-auto px-2">
+    <div className="flex flex-wrap gap-2">
       {PROMPTS.map((p) => (
-        <m.button key={p} whileTap={{ scale: 0.95 }} onClick={() => onAsk(p)}
-          className="h-10 shrink-0 rounded-full bg-surface/75 px-4 text-[14px]">
+        <m.button key={p} whileTap={{ scale: 0.95 }} onClick={() => onAsk(p)} className="min-h-10 rounded-full bg-surface/75 px-4 py-2 text-left text-[14px]">
           {p}
         </m.button>
       ))}

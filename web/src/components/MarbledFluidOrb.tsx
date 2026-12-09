@@ -1,10 +1,15 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { getTheme, subscribeTheme } from "../lib/activeTheme";
+import { isPowerSave, isStill, subscribeLifecycle } from "../lib/lifecycle";
+import { orbColors } from '../lib/theme';
 
 export interface MarbledFluidOrbProps {
   className?: string;
   size?: number;
   speed?: number;
+  /** Animate. Off draws one still frame (used when another orb is already moving on screen). */
+  live?: boolean;
 }
 
 const vertexShader = `
@@ -26,6 +31,11 @@ void main() {
 
 const fragmentShader = `
 uniform float uTime;
+uniform vec3 uPeach;
+uniform vec3 uPink;
+uniform vec3 uCoral;
+uniform vec3 uViolet;
+uniform vec3 uLilac;
 varying vec3 vNormal;
 varying vec3 vPosition;
 varying vec3 vWorldPosition;
@@ -119,11 +129,12 @@ void main() {
   // - Vibrant candy ruby (#FF2654)
   // - Muted soft lilac violet (#B965D8)
   vec3 colMilk = vec3(0.99, 0.985, 0.98);
-  vec3 colPeach = vec3(1.0, 0.70, 0.54);
-  vec3 colPink = vec3(1.0, 0.36, 0.52);
-  vec3 colCoral = vec3(1.0, 0.15, 0.33);
-  vec3 colViolet = vec3(0.74, 0.28, 0.88);
-  vec3 colLilac = vec3(0.92, 0.74, 0.96);
+  // The five tints come from the theme (Peach keeps the values above)
+  vec3 colPeach = uPeach;
+  vec3 colPink = uPink;
+  vec3 colCoral = uCoral;
+  vec3 colViolet = uViolet;
+  vec3 colLilac = uLilac;
 
   // Buttery continuous gradient blending (wide smoothstep transitions)
   float blendPeach = smoothstep(-0.8, 0.4, marbleFold);
@@ -152,31 +163,31 @@ void main() {
 }
 `;
 
-export default function MarbledFluidOrb({
-  className = '',
-  size = 40,
-  speed = 1.0,
-}: MarbledFluidOrbProps) {
+const UNIFORMS = ["uPeach", "uPink", "uCoral", "uViolet", "uLilac"] as const;
+
+/** Frame budget: 30 fps while busy, 15 fps idle. */
+const frameMs = (speed: number) => (speed > 1 ? 1000 / 30 : 1000 / 15);
+
+export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0, live = false }: MarbledFluidOrbProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const isDraggingRef = useRef(false);
-  const prevPointerRef = useRef({ x: 0, y: 0 });
-  const rotationVelocityRef = useRef({ x: 0, y: 0.0035 });
-  const objectGroupRef = useRef<THREE.Group | null>(null);
-  // A ref, so changing speed (busy) does not rebuild the WebGL scene
+  // Refs, so changing speed or live does not rebuild the WebGL scene
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const kick = useRef<() => void>(() => {});
+
+  useEffect(() => kick.current(), [live, speed]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-
     const width = container.clientWidth || size;
     const height = container.clientHeight || size;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
     camera.position.set(0, 0, 4.4);
-
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -184,90 +195,127 @@ export default function MarbledFluidOrb({
 
     const group = new THREE.Group();
     scene.add(group);
-    objectGroupRef.current = group;
-
     const geometry = new THREE.SphereGeometry(1.22, 48, 48);
+    const colors = () => orbColors(getTheme());
     const material = new THREE.ShaderMaterial({
       vertexShader,
       fragmentShader,
       uniforms: {
         uTime: { value: 0 },
+        ...Object.fromEntries(UNIFORMS.map((name, i) => [name, { value: new THREE.Vector3(...colors()[i]) }])),
       },
     });
+    group.add(new THREE.Mesh(geometry, material));
 
-    const mesh = new THREE.Mesh(geometry, material);
-    group.add(mesh);
-
-    let animationFrameId: number;
-    const clock = new THREE.Clock();
-
+    const tmp = new THREE.Vector3();
+    let target = colors();
     let shaderTime = 0;
-    const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
-      const dt = clock.getDelta();
-      // Skip GPU work while the launcher is behind another app or the tab is hidden
-      if (document.hidden || document.documentElement.classList.contains('paused')) return;
-      shaderTime += dt * speedRef.current * 1.4;
-      material.uniforms.uTime.value = shaderTime;
+    let last = performance.now();
+    let visible = true;
+    let timer = 0;
+    let raf = 0;
+    let dragging = false;
+    let prev = { x: 0, y: 0 };
+    let spin = { x: 0, y: 0.0035 };
 
-      if (!isDraggingRef.current && group) {
-        group.rotation.y += rotationVelocityRef.current.y;
-        group.rotation.x += rotationVelocityRef.current.x;
-        rotationVelocityRef.current.y = THREE.MathUtils.lerp(rotationVelocityRef.current.y, 0.0035, 0.04);
-        rotationVelocityRef.current.x = THREE.MathUtils.lerp(rotationVelocityRef.current.x, 0.0, 0.04);
-      }
-
+    const draw = (blend: number) => {
+      UNIFORMS.forEach((name, i) => (material.uniforms[name].value as THREE.Vector3).lerp(tmp.set(...target[i]), blend));
       renderer.render(scene, camera);
     };
 
-    animate();
+    const step = (now: number) => {
+      raf = 0;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      shaderTime += dt * speedRef.current * 1.4;
+      material.uniforms.uTime.value = shaderTime;
+      if (!dragging) {
+        group.rotation.y += spin.y;
+        group.rotation.x += spin.x;
+        spin = { x: THREE.MathUtils.lerp(spin.x, 0, 0.08), y: THREE.MathUtils.lerp(spin.y, 0.0035, 0.08) };
+      }
+      // Ease toward the theme colours, so theme and album changes blend instead of snapping
+      draw(0.15);
+      schedule();
+    };
 
-    const handleResize = () => {
-      if (!container) return;
+    // setTimeout paces frames, so idle seconds cost a handful of callbacks instead of 60
+    function schedule() {
+      if (timer || raf) return;
+      if (!liveRef.current || !visible || isStill() || isPowerSave()) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        raf = requestAnimationFrame(step);
+      }, frameMs(speedRef.current));
+    }
+    const stop = () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(raf);
+      timer = raf = 0;
+    };
+    kick.current = () => {
+      last = performance.now();
+      schedule();
+    };
+
+    draw(1);
+    schedule();
+
+    const offTheme = subscribeTheme(() => {
+      target = colors();
+      // a still orb jumps straight to the new colours; a live one blends in its next frames
+      if (!timer && !raf) draw(1);
+    });
+    const offLife = subscribeLifecycle(() => (isStill() ? stop() : kick.current()));
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      if (visible) kick.current();
+      else stop();
+    });
+    io.observe(container);
+
+    const ro = new ResizeObserver(() => {
       const w = container.clientWidth || size;
       const h = container.clientHeight || size;
-      if (w === 0 || h === 0) return;
+      if (!w || !h) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      draw(1);
+    });
+    ro.observe(container);
+
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      prev = { x: e.clientX, y: e.clientY };
     };
-
-    const resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(container);
-
-    const onPointerDown = (e: PointerEvent) => {
-      isDraggingRef.current = true;
-      prevPointerRef.current = { x: e.clientX, y: e.clientY };
-    };
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (!isDraggingRef.current || !group) return;
-      const dx = e.clientX - prevPointerRef.current.x;
-      const dy = e.clientY - prevPointerRef.current.y;
-      prevPointerRef.current = { x: e.clientX, y: e.clientY };
-
+    const onMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev = { x: e.clientX, y: e.clientY };
       group.rotation.y += dx * 0.01;
       group.rotation.x += dy * 0.01;
-      rotationVelocityRef.current = { x: dy * 0.003, y: dx * 0.003 };
+      spin = { x: dy * 0.003, y: dx * 0.003 };
+      if (!timer && !raf) draw(1);
     };
-
-    const onPointerUp = () => {
-      isDraggingRef.current = false;
+    const onUp = () => {
+      dragging = false;
     };
-
-    container.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+    container.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
-      resizeObserver.disconnect();
-      container.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
+      stop();
+      offTheme();
+      offLife();
+      io.disconnect();
+      ro.disconnect();
+      container.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
       geometry.dispose();
       material.dispose();
       renderer.dispose();
@@ -275,11 +323,8 @@ export default function MarbledFluidOrb({
   }, [size]);
 
   return (
-    <div
-      className={`relative flex items-center justify-center cursor-grab active:cursor-grabbing ${className}`}
-      style={{ width: size, height: size }}
-    >
-      <div ref={containerRef} className="w-full h-full flex items-center justify-center rounded-full overflow-hidden" />
+    <div className={`relative flex items-center justify-center ${className}`} style={{ width: size, height: size }}>
+      <div ref={containerRef} className="flex h-full w-full items-center justify-center overflow-hidden rounded-full" />
     </div>
   );
 }

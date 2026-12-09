@@ -1,9 +1,16 @@
 import { AnimatePresence, m } from "motion/react";
 import { Search, SquareTerminal, X } from "lucide-react";
-import { memo, useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { addToDock, buildTiles, launchCounts, recordLaunch, type Folder } from "../lib/apps";
+import { classifySwipe } from "../lib/gesture";
 import { spring } from "../lib/motion";
+import { getPrefs, setPrefs, usePrefs } from "../lib/prefs";
 import { native, type App } from "../native";
-import { AppIcon } from "./PromptBar";
+import { AppMenu, FolderSheet, RenameSheet } from "./apps/FolderSheet";
+import Pager from "./apps/Pager";
+import { AppTile } from "./apps/Tiles";
+import { useGrid } from "./apps/useGrid";
+import { useDock } from "./home/Dock";
 
 interface Props {
   open: boolean;
@@ -12,83 +19,106 @@ interface Props {
   onTerminal: () => void;
 }
 
-/** All apps. Its glass grows out of the Apps pill through a shared layout id. */
+/** All apps: slides in from the left, folders first, then by how often you open them. */
 export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
   const [q, setQ] = useState("");
-  const shown = useMemo(() => {
-    const query = q.trim().toLowerCase();
-    return query ? (apps ?? []).filter((a) => a.label.toLowerCase().includes(query)) : apps ?? [];
-  }, [apps, q]);
+  const [folder, setFolder] = useState<Folder | null>(null);
+  const [rename, setRename] = useState<Folder | null>(null);
+  const [menu, setMenu] = useState<App | null>(null);
+  const { folderNames } = usePrefs();
+  const dock = useDock(apps);
+  const area = useRef<HTMLDivElement>(null);
+  const grid = useGrid(area);
+  const firstPage = useRef(true);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
+  // Counts are read when the drawer opens, so the order does not shuffle under your finger
+  const tiles = useMemo(() => buildTiles(apps ?? [], launchCounts(), folderNames), [apps, folderNames, open]);
+  const query = q.trim().toLowerCase();
+  const found = useMemo(() => (query ? (apps ?? []).filter((a) => a.label.toLowerCase().includes(query)) : []), [apps, query]);
 
   const launch = useCallback((app: App) => {
     native.haptic();
+    recordLaunch(app.pkg);
     native.launch(app.pkg);
     setQ("");
+    setFolder(null);
     onClose();
   }, [onClose]);
 
+  const close = () => {
+    setQ("");
+    onClose();
+  };
+
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Apps">
-          <m.div layoutId="apps-surface" className="glass-strong absolute inset-0" style={{ borderRadius: 0 }} transition={spring} />
+    <>
+      <AnimatePresence>
+        {open && (
           <m.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0, transition: { ...spring, delay: 0.05 } }}
-            exit={{ opacity: 0, y: 16, transition: { duration: 0.12 } }}
-            className="relative flex h-full flex-col"
-            style={{ paddingTop: "calc(var(--sat) + 10px)" }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Apps"
+            initial={{ x: "-100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "-100%" }}
+            transition={spring}
+            className="glass-strong fixed inset-0 z-50 flex flex-col"
+            style={{ paddingTop: "calc(var(--sat) + 10px)", paddingBottom: "calc(var(--sab) + 12px)" }}
+            onTouchStart={(e) => (swipe.current = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null)}
+            onTouchEnd={(e) => {
+              const s = swipe.current;
+              const t = e.changedTouches[0];
+              swipe.current = null;
+              // Right to left on the first page closes, mirroring the swipe that opened it
+              if (s && t && firstPage.current && !query && classifySwipe(s, { x: t.clientX, y: t.clientY }, window.innerWidth) === "left") close();
+            }}
           >
-            <div className="flex items-center gap-2 px-4">
+            <div className="mx-auto flex w-full max-w-[960px] items-center gap-2 px-4">
               <label className="flex h-12 flex-1 items-center gap-2 rounded-full bg-surface/80 px-4">
                 <Search className="h-4 w-4 text-ink-faint" />
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search apps" autoComplete="off" aria-label="Search apps"
                   className="h-full min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-ink-faint"
-                  onKeyDown={(e) => { if (e.key === "Enter" && shown[0]) launch(shown[0]); }} />
+                  onKeyDown={(e) => { if (e.key === "Enter" && found[0]) launch(found[0]); }} />
               </label>
               <button onClick={() => { native.haptic(); onTerminal(); }} className="grid h-12 w-12 place-items-center rounded-full bg-surface/80" aria-label="Terminal">
                 <SquareTerminal className="h-5 w-5" strokeWidth={1.8} />
               </button>
-              <button onClick={onClose} className="grid h-12 w-12 place-items-center rounded-full bg-surface/80" aria-label="Close">
+              <button onClick={close} className="grid h-12 w-12 place-items-center rounded-full bg-surface/80" aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="no-scrollbar mt-3 flex-1 overflow-y-auto px-3" style={{ paddingBottom: "calc(var(--sab) + 24px)" }}>
+            <div ref={area} className="mx-auto mt-4 min-h-0 w-full max-w-[960px] flex-1">
               {apps === null ? (
                 <Skeleton />
-              ) : shown.length === 0 ? (
-                <p className="mt-10 text-center text-[15px] text-ink-soft">No apps match "{q}"</p>
+              ) : query ? (
+                found.length ? (
+                  <div className="no-scrollbar grid h-full content-start gap-y-2 overflow-y-auto px-3" style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}>
+                    {found.map((a) => <AppTile key={a.pkg} app={a} size={grid.icon} onLaunch={launch} onMenu={setMenu} />)}
+                  </div>
+                ) : (
+                  <p className="mt-10 text-center text-[15px] text-ink-soft">No apps match "{q}"</p>
+                )
               ) : (
-                <AppGrid apps={shown} onLaunch={launch} />
+                <Pager tiles={tiles} {...grid} onLaunch={launch} onMenu={setMenu} onFolder={setFolder} onRename={setRename} onFirstPage={(v) => (firstPage.current = v)} />
               )}
             </div>
           </m.div>
-        </div>
-      )}
-    </AnimatePresence>
+        )}
+      </AnimatePresence>
+      <FolderSheet folder={folder} onClose={() => setFolder(null)} onLaunch={launch} onMenu={setMenu} />
+      <RenameSheet folder={rename} onClose={() => setRename(null)} />
+      <AppMenu app={menu} onClose={() => setMenu(null)}
+        onDock={(a) => { native.haptic("confirm"); setPrefs({ dock: addToDock(getPrefs().dock.length ? getPrefs().dock : dock, a.pkg) }); setMenu(null); }}
+        onInfo={(a) => { native.appInfo(a.pkg); setMenu(null); }} />
+    </>
   );
 }
 
-const AppGrid = memo(function AppGrid({ apps, onLaunch }: { apps: App[]; onLaunch: (a: App) => void }) {
-  return (
-    <div className="grid grid-cols-4 gap-y-4">
-      {apps.map((app, i) => (
-        <m.button key={app.pkg} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: Math.min(i, 20) * 0.012 }}
-          onClick={() => onLaunch(app)}
-          onContextMenu={(e) => { e.preventDefault(); native.haptic("long"); native.appInfo(app.pkg); }}
-          className="flex flex-col items-center gap-1.5 rounded-2xl py-1.5 active:bg-surface/60">
-          <AppIcon app={app} size={52} />
-          <span className="w-full truncate px-1 text-center text-[12px]">{app.label}</span>
-        </m.button>
-      ))}
-    </div>
-  );
-});
-
 function Skeleton() {
   return (
-    <div className="grid grid-cols-4 gap-y-5">
+    <div className="grid grid-cols-4 gap-y-5 px-3">
       {Array.from({ length: 16 }).map((_, i) => (
         <div key={i} className="flex flex-col items-center gap-2">
           <div className="skeleton h-[52px] w-[52px] rounded-[16px]" />

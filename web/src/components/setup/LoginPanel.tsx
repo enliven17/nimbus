@@ -1,8 +1,9 @@
 import { m } from "motion/react";
-import { Copy, ExternalLink, SquareTerminal } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Copy, ExternalLink, Loader2, SquareTerminal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { copyText } from "../../lib/clipboard";
 import { fadeUp } from "../../lib/motion";
+import { looksLikeCode, looksLikeFullCode } from "../../lib/pure";
 import { toast } from "../../lib/toast";
 import { native, on } from "../../native";
 import type { Login } from "../../useOrb";
@@ -60,39 +61,68 @@ function DeviceCode({ url, code, name, onCancel }: { url: string; code: string; 
 
 function CodeEntry({ url, text, onCancel }: { url: string; text?: string; onCancel: () => void }) {
   const [code, setCode] = useState("");
+  const [sending, setSending] = useState(false);
 
-  // Coming back from the browser with the code already copied: fill it in
+  // The CLI prints progress while it checks the code; only a new error line means the attempt failed
+  const error = cliMessage(text);
+  const errorAtSend = useRef(error);
+  useEffect(() => {
+    if (error && error !== errorAtSend.current) setSending(false);
+  }, [error]);
+  // Safety net, so the field never stays locked if native goes quiet
+  useEffect(() => {
+    if (!sending) return;
+    const id = setTimeout(() => setSending(false), 30_000);
+    return () => clearTimeout(id);
+  }, [sending]);
+
+  const send = (value = code) => {
+    const v = value.trim();
+    if (!v || sending) return;
+    native.haptic("confirm");
+    setCode(v);
+    errorAtSend.current = error;
+    setSending(true);
+    native.loginCode(v);
+  };
+
+  const fill = (value: string) => {
+    const v = value.trim();
+    setCode(v);
+    if (looksLikeFullCode(v)) send(v);
+  };
+
+  // Coming back from the browser with the code already copied: fill it in and send it
   useEffect(
     () =>
       on("resume", () => {
         const clip = native.clipboard().trim();
-        if (looksLikeCode(clip)) setCode(clip);
+        if (looksLikeCode(clip)) fill(clip);
       }),
     [],
   );
 
-  const send = () => {
-    if (!code.trim()) return;
-    native.loginCode(code);
-    setCode("");
-  };
-
   return (
     <m.div {...fadeUp} className="space-y-3">
       <p className="text-[14px] text-ink-soft">Finish signing in in your browser, then copy the whole code it shows (including the # in the middle) and paste it here.</p>
-      {cliMessage(text) && <p className="rounded-2xl bg-accent/15 px-4 py-2.5 text-[13px] text-accent-deep">{cliMessage(text)}</p>}
+      {!sending && cliMessage(text) && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2.5 text-[13px] text-accent-deep">{cliMessage(text)}</p>}
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste code" autoComplete="off" aria-label="Sign-in code"
-          onFocus={(e) => setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300)}
-          className="glass h-14 min-w-0 flex-1 rounded-full px-5 text-[16px] outline-none placeholder:text-ink-faint" />
-        {code.trim() ? (
+        <input value={code} onChange={(e) => setCode(e.target.value)} onPaste={(e) => { e.preventDefault(); fill(e.clipboardData.getData("text")); }}
+          disabled={sending} placeholder="Paste code" autoComplete="off" aria-label="Sign-in code"
+          className="glass h-14 min-w-0 flex-1 rounded-full px-5 text-[16px] outline-none placeholder:text-ink-faint disabled:opacity-60" />
+        {sending ? (
+          <span role="status" className="flex h-14 items-center gap-2 rounded-full bg-ink px-5 text-[15px] font-medium text-paper">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Signing in…
+          </span>
+        ) : code.trim() ? (
           <button type="submit" className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-paper">Send</button>
         ) : (
-          <button type="button" onClick={() => { native.haptic(); setCode(native.clipboard().trim()); }} className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-paper">Paste</button>
+          <button type="button" onClick={() => fill(native.clipboard())} className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-paper">Paste</button>
         )}
       </form>
       <div className="flex gap-2">
-        <button onClick={() => native.openUrl(url)} className="glass h-12 flex-1 rounded-full text-[14px] font-medium">Open browser again</button>
+        <button onClick={() => native.openUrl(url)} disabled={sending} className="glass h-12 flex-1 rounded-full text-[14px] font-medium disabled:opacity-50">Open browser again</button>
         <button onClick={onCancel} className="h-12 rounded-full px-5 text-[14px] text-ink-soft">Cancel</button>
       </div>
     </m.div>
@@ -111,8 +141,4 @@ function CancelRow({ onCancel }: { onCancel: () => void }) {
 function cliMessage(text?: string) {
   const m = text?.match(/✘\s*([^✘]+?)(?:ctrl\+|$)/);
   return m ? m[1].trim() : "";
-}
-
-function looksLikeCode(s: string) {
-  return s.length >= 16 && s.length <= 512 && !/\s/.test(s) && !s.startsWith("http");
 }

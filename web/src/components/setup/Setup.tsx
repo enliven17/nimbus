@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useHeight } from "../../lib/useHeight";
 import { AnimatePresence, m } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { APP_NAME } from "../../brand";
@@ -46,11 +47,14 @@ export default function Setup({ state, step, login, conn, onOpenTerminal }: Prop
   }, [baseInstall, state.phase]);  // eslint-disable-line react-hooks/exhaustive-deps
   const choosing = current === 1 && picking;
   const name = providers.find((p) => p.id === login.provider)?.name ?? "your AI";
+  const [foot, footHeight] = useHeight<HTMLDivElement>();
+  // a smaller orb on short screens keeps setup on one screen at 640px tall
+  const big = Math.round(Math.min(112, Math.max(72, window.innerHeight * 0.14)));
 
   return (
-    <div className="pt-safe pb-safe no-scrollbar relative flex h-full flex-col overflow-y-auto px-6">
+    <div className="pt-safe no-scrollbar relative mx-auto flex h-full w-full max-w-[520px] flex-col overflow-y-auto px-6" style={{ paddingBottom: "calc(var(--sab) + 12px)" }}>
       <m.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={softSpring} className="mx-auto mt-4">
-        <Orb size={signingIn || choosing ? 64 : 112} busy={baseInstall || !!pending} />
+        <Orb size={signingIn || choosing ? 64 : big} busy={baseInstall || !!pending} live />
       </m.div>
 
       <m.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ ...softSpring, delay: 0.1 }} className="mt-5">
@@ -73,6 +77,8 @@ export default function Setup({ state, step, login, conn, onOpenTerminal }: Prop
 
       <div className="min-h-5 flex-1" />
 
+      <div ref={foot} className={signingIn ? "fixed inset-x-0 bottom-0 z-10 mx-auto w-full max-w-[520px] px-6 pt-3 transition-transform duration-200 ease-out" : ""}
+        style={signingIn ? { background: "var(--bg-2)", paddingBottom: "calc(var(--sab) + 12px)", transform: "translateY(calc(-1 * max(0px, var(--ime) - var(--sab))))" } : undefined}>
       {state.error && <p role="alert" className="mb-3 rounded-2xl bg-accent/15 px-4 py-3 text-[14px] text-accent-deep">{state.error}. Check your connection and try again.</p>}
       {login.stage === "error" && <p role="alert" className="mb-3 rounded-2xl bg-accent/15 px-4 py-3 text-[14px] text-accent-deep">Sign in did not finish{login.text ? `: ${login.text}` : ""}</p>}
 
@@ -97,6 +103,9 @@ export default function Setup({ state, step, login, conn, onOpenTerminal }: Prop
           </m.button>
         ) : null}
       </AnimatePresence>
+      </div>
+      {/* keeps the page content clear of the pinned sign-in panel */}
+      {signingIn && <div aria-hidden className="shrink-0" style={{ height: footHeight }} />}
     </div>
   );
 }

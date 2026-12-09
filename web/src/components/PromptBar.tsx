@@ -5,6 +5,7 @@ import { spring } from "../lib/motion";
 import { usePress } from "../lib/usePress";
 import { useVoice } from "../lib/useVoice";
 import { native, type App } from "../native";
+import AppIcon from "./AppIcon";
 import Orb from "./Orb";
 
 export interface PromptBarHandle {
@@ -61,7 +62,7 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
   const action = running && !text ? "stop" : text && !voice.listening ? "send" : voice.available ? "mic" : null;
 
   return (
-    <div className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4">
+    <div className="pb-safe pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto max-w-[720px] px-4">
       <AnimatePresence>
         {focused && matches.length > 0 && (
           <m.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={spring}
@@ -79,7 +80,7 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
       <m.form animate={{ y: focused ? -4 : 0, scale: voice.listening ? 1.02 : 1 }} transition={spring}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         className="glass-strong pointer-events-auto flex h-[58px] items-center gap-2 rounded-full pl-2 pr-2 shadow-float">
-        <Orb ref={orb} size={38} busy={running || voice.listening} />
+        <Orb ref={orb} size={38} busy={running || voice.listening} live />
         <input
           ref={input}
           value={text}
@@ -127,13 +128,3 @@ export function matchApps(apps: App[], query: string): App[] {
   return [...starts, ...words].slice(0, 8);
 }
 
-export function AppIcon({ app, size }: { app: App; size: number }) {
-  const url = native.iconUrl(app.pkg);
-  return url ? (
-    <img src={url} alt="" width={size} height={size} loading="lazy" draggable={false} className="rounded-[14px]" style={{ width: size, height: size }} />
-  ) : (
-    <div className="grid place-items-center rounded-[14px] bg-surface text-[15px] font-medium text-accent-deep" style={{ width: size, height: size }}>
-      {app.label[0]}
-    </div>
-  );
-}

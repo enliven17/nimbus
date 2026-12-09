@@ -1,8 +1,9 @@
 /** User preferences kept in localStorage and shared through a tiny external store. */
 import { useSyncExternalStore } from "react";
-import { DEFAULT_THEME, THEMES, type ThemeId } from "./theme";
+import { DEFAULT_THEME, THEME_CHOICES, type ThemeId } from "./theme";
 
-export type WidgetId = "music" | "clock" | "battery" | "ai" | "prompts";
+export type WidgetId = "notifications" | "music" | "usage" | "clock" | "battery" | "ai" | "terminal" | "prompts";
+export type UsageView = "both" | "session" | "week" | "off";
 
 export interface WidgetPref {
   id: WidgetId;
@@ -15,15 +16,37 @@ export interface Prefs {
   background: string;
   widgets: WidgetPref[];
   readAloud: boolean;
+  usage: UsageView;
+  moveWithMusic: boolean;
+  themedIcons: boolean;
+  /** Package names in the dock, in order. Empty means "pick defaults". */
+  dock: string[];
+  /** Folder names the user changed, by category. */
+  folderNames: Record<string, string>;
+  /** The notification access card stays hidden until this time. */
+  accessCardHiddenUntil: number;
+  /** What to call the person; optional. */
+  name: string;
+  /** The soft "what should we call you" prompt was answered or dismissed. */
+  nameAsked: boolean;
 }
 
-export const WIDGET_IDS: WidgetId[] = ["music", "clock", "battery", "ai", "prompts"];
+export const WIDGET_IDS: WidgetId[] = ["notifications", "music", "usage", "clock", "battery", "ai", "terminal", "prompts"];
+const USAGE_VIEWS: UsageView[] = ["both", "session", "week", "off"];
 
 export const DEFAULT_PREFS: Prefs = {
   theme: DEFAULT_THEME,
   background: "axolotl",
   widgets: WIDGET_IDS.map((id) => ({ id, on: true })),
   readAloud: false,
+  usage: "both",
+  moveWithMusic: true,
+  themedIcons: true,
+  dock: [],
+  folderNames: {},
+  accessCardHiddenUntil: 0,
+  name: "",
+  nameAsked: false,
 };
 
 const KEY = "orb.prefs";
@@ -36,9 +59,22 @@ export function loadPrefs(raw: string | null): Prefs {
   } catch {
     data = {};
   }
-  const theme = THEMES.some((t) => t.id === data.theme) ? (data.theme as ThemeId) : DEFAULT_PREFS.theme;
+  const theme = THEME_CHOICES.some((t) => t.id === data.theme) ? (data.theme as ThemeId) : DEFAULT_PREFS.theme;
   const background = typeof data.background === "string" && data.background ? data.background : DEFAULT_PREFS.background;
-  return { theme, background, widgets: normalizeWidgets(data.widgets), readAloud: data.readAloud === true };
+  return {
+    theme,
+    background,
+    widgets: normalizeWidgets(data.widgets),
+    readAloud: data.readAloud === true,
+    usage: USAGE_VIEWS.includes(data.usage as UsageView) ? (data.usage as UsageView) : "both",
+    moveWithMusic: data.moveWithMusic !== false,
+    themedIcons: data.themedIcons !== false,
+    dock: Array.isArray(data.dock) ? data.dock.filter((p): p is string => typeof p === "string").slice(0, 5) : [],
+    folderNames: data.folderNames && typeof data.folderNames === "object" ? (data.folderNames as Record<string, string>) : {},
+    accessCardHiddenUntil: typeof data.accessCardHiddenUntil === "number" ? data.accessCardHiddenUntil : 0,
+    name: typeof data.name === "string" ? data.name.slice(0, 40) : "",
+    nameAsked: data.nameAsked === true,
+  };
 }
 
 /** Drops unknown or repeated widgets and appends any new ones, so old saves stay usable. */

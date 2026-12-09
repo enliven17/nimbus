@@ -8,15 +8,18 @@ import Splash from "./components/Splash";
 import Toaster from "./components/Toaster";
 import type { TermCommand, TermSignIn } from "./components/terminal/TerminalSheet";
 import { AgentSheet, preload, SettingsSheet, Setup, TerminalSheet } from "./lazy";
-import { usePaused } from "./lib/lifecycle";
+import { usePaused, usePowerSave } from "./lib/lifecycle";
+import { useMedia } from "./lib/live";
+import { useHomeSeed, useMusicReactive } from "./lib/useAppEffects";
+import { useActiveTheme, useThemeTransition } from "./lib/activeTheme";
 import { spring } from "./lib/motion";
 import { usePrefs } from "./lib/prefs";
 import { needsSetup } from "./lib/pure";
-import { applyTheme, resolveTheme } from "./lib/theme";
+import { albumTheme, resolveTheme } from "./lib/theme";
 import { useConnect } from "./lib/useConnect";
 import { native, on } from "./native";
 import type { Run } from "./run";
-import { useApps, useOrb, useSpeaking, type Login } from "./useOrb";
+import { useApps, useBattery, useOrb, useSpeaking, type Login } from "./useOrb";
 
 const loadFeatures = () => import("./lib/motionFeatures").then((r) => r.default);
 
@@ -57,8 +60,14 @@ export default function App() {
   const conn = useConnect(state, login, setLogin);
   const apps = useApps();
   const prefs = usePrefs();
-  const theme = useMemo(() => resolveTheme(prefs.theme), [prefs.theme]);
+  const { m: media } = useMedia();
+  const battery = useBattery();
+  const albumKey = media.colors?.join() ?? "";
+  const target = useMemo(() => (prefs.theme === "album" ? albumTheme(media.colors) : resolveTheme(prefs.theme)), [prefs.theme, albumKey]);
+  useThemeTransition(target);
+  const theme = useActiveTheme();
   const lifecyclePaused = usePaused();
+  const powerSave = usePowerSave();
   const speaking = useSpeaking();
   const [splash, setSplash] = useState(true);
   const [sheet, setSheet] = useState(false);
@@ -81,11 +90,6 @@ export default function App() {
   // Providers without a print mode run the prompt in the shell instead
   useEffect(() => on("agent", (e: { type: string; command?: string }) => e.type === "terminal" && e.command && runInTerminal(e.command)), [runInTerminal]);
   useReadAloud(runs, prefs.readAloud);
-
-  useEffect(() => {
-    applyTheme(theme);
-    native.statusBar(theme.dark);
-  }, [theme]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -129,23 +133,31 @@ export default function App() {
 
   const setup = needsSetup(state);
   const covered = sheet || drawer || settings || terminal;
-  const steps = runs.length ? runs[runs.length - 1].steps.length : 0;
+  const lastRun = runs[runs.length - 1];
+  const steps = lastRun?.steps.length ?? 0;
+  const failed = lastRun?.status === "error";
+  const selected = state.providers?.find((p) => p.selected);
+  const seed = useHomeSeed(covered);
+  const reactive = prefs.moveWithMusic && !!media.playing && !setup && !covered && !lifecyclePaused && !powerSave;
+  useMusicReactive(reactive);
   const mountAgent = useLatch(sheet);
   const mountSettings = useLatch(settings);
   const mountTerminal = useLatch(terminal);
 
   return (
     <LazyMotion features={loadFeatures} strict>
-    <MotionConfig reducedMotion="user" transition={spring}>
+    <MotionConfig reducedMotion={powerSave ? "always" : "user"} transition={spring}>
       <div className="relative h-full">
-        <Backdrop theme={theme} background={setup ? "gradient" : prefs.background} paused={lifecyclePaused || covered} />
+        <Backdrop theme={theme} background={setup ? "gradient" : prefs.background} paused={lifecyclePaused || covered || powerSave} reactive={reactive} />
         {setup ? (
           <Suspense fallback={null}>
             <Setup state={state} step={step} login={login} conn={conn} onOpenTerminal={openTerminal} />
           </Suspense>
         ) : (
           <>
-            <Home cards={cards} running={running} steps={steps} onApps={() => setDrawer(true)} onTerminal={openTerminal}
+            <Home cards={cards} apps={apps} running={running} failed={failed} steps={steps} claude={selected?.id === "claude"} seed={seed}
+              headline={{ provider: selected?.id ?? "", artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
+              onApps={() => setDrawer(true)} onTerminal={openTerminal} onFocusPrompt={() => bar.current?.focus()}
               onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} onAsk={ask} />
             <Suspense fallback={null}>
               {mountAgent && (
@@ -158,13 +170,13 @@ export default function App() {
             <Suspense fallback={null}>
               {mountSettings && (
                 <SettingsSheet open={settings} onClose={() => setSettings(false)} onTerminal={openTerminal}
-                  state={state} step={step} login={login} conn={conn} />
+                  state={state} step={step} login={login} conn={conn} apps={apps} />
               )}
             </Suspense>
           </>
         )}
         <Suspense fallback={null}>
-          {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={theme} signIn={signIn} command={termCommand} />}
+          {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={target} signIn={signIn} command={termCommand} />}
         </Suspense>
         <Toaster />
         <AnimatePresence>{splash && <Splash />}</AnimatePresence>

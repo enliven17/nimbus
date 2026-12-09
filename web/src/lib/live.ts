@@ -1,0 +1,63 @@
+/** Live phone data pushed by native, each kept in one shared store so many widgets cost one listener. */
+import { useEffect, useSyncExternalStore } from "react";
+import { native, on, type AudioLevels, type Media, type PhoneNotification, type Usage } from "../native";
+
+function store<T>(initial: () => T) {
+  let value: T | undefined;
+  const subs = new Set<() => void>();
+  return {
+    get: () => (value === undefined ? (value = initial()) : value),
+    set: (next: T) => {
+      value = next;
+      subs.forEach((fn) => fn());
+    },
+    subscribe: (fn: () => void) => {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+  };
+}
+
+const safe = <T,>(fn: () => T, fallback: T): T => {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+};
+
+/** The media snapshot plus the local time it arrived (for position extrapolation). */
+export const mediaStore = store<{ m: Media; at: number }>(() => ({ m: safe(native.media, { access: false, active: false }), at: Date.now() }));
+on("media", (m: Media) => mediaStore.set({ m, at: Date.now() }));
+
+export function useMedia() {
+  useEffect(() => native.mediaRefresh(), []);
+  return useSyncExternalStore(mediaStore.subscribe, mediaStore.get);
+}
+
+const notifStore = store<{ access: boolean; list: PhoneNotification[] }>(() => readNotifs());
+function readNotifs() {
+  const access = safe(native.notificationAccess, false);
+  return { access, list: access ? safe(native.notifications, []) : [] };
+}
+on("notifications", (list: PhoneNotification[]) => notifStore.set({ access: true, list }));
+on("resume", () => notifStore.set(readNotifs()));
+// Granting access in settings first shows up as a media event
+on("media", (m: Media) => m.access !== notifStore.get().access && notifStore.set(readNotifs()));
+
+export function useNotifications() {
+  return useSyncExternalStore(notifStore.subscribe, notifStore.get);
+}
+
+const usageStore = store<Usage | null>(() => null);
+on("usage", (u: Usage) => usageStore.set(u));
+
+export function useUsageData() {
+  return useSyncExternalStore(usageStore.subscribe, usageStore.get);
+}
+
+/** Latest music loudness, read by animation loops on their own schedule (no React renders). */
+export const audioLevels: { current: AudioLevels } = { current: { bass: 0, mid: 0, high: 0 } };
+on("audio", (a: AudioLevels) => {
+  audioLevels.current = a;
+});

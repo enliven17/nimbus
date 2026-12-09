@@ -42,7 +42,7 @@ const CardView = forwardRef<HTMLElement, { card: Card; now: number; index: numbe
       animate={{ opacity: 1, scale: 1, y: 0, transition: { ...spring, delay: Math.min(index, 4) * 0.04 } }}
       exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.18 } }}
       transition={spring}
-      className={`relative flex h-[188px] shrink-0 snap-start flex-col rounded-[24px] bg-surface/80 p-3.5 ${WIDE.includes(kind) ? "w-[78%]" : "w-[calc(50%-4px)]"}`}
+      className={`relative flex min-h-[172px] min-w-0 flex-col rounded-[24px] bg-surface/80 p-3.5 ${WIDE.includes(kind) ? "col-span-2" : ""}`}
     >
       {url && <button onClick={() => { native.haptic(); native.openUrl(url); }} aria-label={`Open ${card.title}`} className="absolute inset-0 rounded-[24px] active:bg-ink/5" />}
       <header className="pointer-events-none relative flex items-start gap-2">

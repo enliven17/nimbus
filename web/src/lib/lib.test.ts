@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Card, Media, OrbState, Provider } from "../native";
 import { cardFacts, cardItems, cardKind, domain, relativeTime, route, safeUrl } from "./cards";
 import { loadPrefs, moveWidget, normalizeWidgets, WIDGET_IDS } from "./prefs";
-import { decodeBase64, groupWidgets, mediaPosition, needsSetup, sortProviders, withCtrl } from "./pure";
+import { decodeBase64, mediaPosition, needsSetup, sortProviders, withCtrl } from "./pure";
 import { accentPalette, hexToRgb, resolveTheme, themeVars } from "./theme";
 
 const card = (c: Partial<Card>): Card => ({ id: "x", title: "T", icon: "sparkles", time: 0, ...c });
@@ -112,8 +112,5 @@ describe("prefs", () => {
     expect(w[0].on).toBe(false);
     expect(moveWidget(w, "clock", -1)).toBe(w);
     expect(moveWidget(w, "clock", 1).map((x) => x.id).slice(0, 2)).toEqual([w[1].id, "clock"]);
-  });
-  it("groups small widgets into rows", () => {
-    expect(groupWidgets(["music", "clock", "battery", "prompts", "ai"], ["clock", "battery", "ai"])).toEqual([["music"], ["clock", "battery"], ["prompts"], ["ai"]]);
   });
 });

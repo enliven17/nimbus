@@ -1,7 +1,7 @@
 /** Stand-in for the Kotlin bridge when the page runs in a desktop browser (vite dev).
  *  Query params: ?phase=fresh|login|ready, ?media=off|none */
-import type { Card, Media, OrbState, Provider } from "./native";
-import { sampleApps, sampleCards, sampleMedia, sampleProviders } from "./mockData";
+import type { Card, Media, OrbState, PhoneNotification, Provider } from "./native";
+import { sampleApps, sampleCards, sampleMedia, sampleNotifications, sampleProviders } from "./mockData";
 
 const emit = (type: string, payload: unknown) => setTimeout(() => window.__orb?.(type, payload), 0);
 const later = (ms: number, fn: () => void) => setTimeout(fn, ms);
@@ -14,6 +14,8 @@ let cards: Card[] = sampleCards();
 let media: Media = params.get("media") === "off" ? { access: false, active: false } : params.get("media") === "none" ? { access: true, active: false } : sampleMedia();
 let mediaAt = Date.now();
 let pendingLogin: string | null = null;
+let audioTimer = 0;
+let notifs: PhoneNotification[] = sampleNotifications();
 
 const fullState = (): OrbState => ({ ...state, provider: providers.find((p) => p.selected)?.id ?? null, providers });
 
@@ -178,7 +180,29 @@ export const mockBridge = {
     emit("cards", cards);
     return true;
   },
-  battery: () => JSON.stringify({ level: 82, charging: false }),
+  battery: () => JSON.stringify({ level: 82, charging: params.get("charging") === "1", full: false }),
+  notificationAccess: () => media.access,
+  notifications: () => JSON.stringify(media.access ? notifs : []),
+  openNotification: () => true,
+  dismissNotification: (key: string) => {
+    notifs = notifs.filter((n) => n.key !== key);
+    emit("notifications", notifs);
+    return true;
+  },
+  expandNotifications: () => {},
+  powerSave: () => params.get("save") === "1",
+  // fake levels so "Move with music" can be seen in the browser
+  audioStart: () => {
+    clearInterval(audioTimer);
+    audioTimer = window.setInterval(() => emit("audio", { bass: Math.random(), mid: Math.random() * 0.7, high: Math.random() * 0.5 }), 50);
+    return true;
+  },
+  audioStop: () => clearInterval(audioTimer),
+  usage: () => later(300, () => emit("usage", {
+    available: true,
+    session: { percent: 42, resetsAt: new Date(Date.now() + 2 * 3600_000 + 600_000).toISOString() },
+    week: { percent: 18, resetsAt: new Date(Date.now() + 4 * 86400_000).toISOString() },
+  })),
   isDefaultLauncher: () => false,
   makeDefaultLauncher: () => {},
   haptic: () => {},

@@ -4,10 +4,13 @@ import { native } from "../../native";
 import { Divider, Section, Toggle } from "./ui";
 
 const LABELS: Record<WidgetId, string> = {
+  notifications: "Notifications",
   music: "Music player",
+  usage: "Claude usage",
   clock: "Clock and date",
   battery: "Battery",
-  ai: "AI status",
+  ai: "AI progress",
+  terminal: "Terminal",
   prompts: "Prompt ideas",
 };
 

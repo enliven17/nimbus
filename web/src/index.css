@@ -71,7 +71,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
-.caret::after {
+.caret::after, .caret-last > :last-child::after {
   content: "";
   display: inline-block;
   width: 7px;
@@ -114,7 +114,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   position: absolute;
   inset: -30%;
   background: conic-gradient(from 0deg, transparent 0 15%, rgb(var(--accent-2) / 0.75) 30%, transparent 48%, rgb(var(--accent) / 0.6) 70%, transparent 88%);
-  animation: spin 10s linear infinite;
 }
 .orb::after {
   content: "";
@@ -134,3 +133,42 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 
 .dot { animation: dot 1s ease-in-out infinite; opacity: 0.25; }
 @keyframes dot { 50% { opacity: 1; transform: translateY(-3px); } }
+
+/* Music reactive wrapper: --band is one of --bass/--mid/--high, written straight from audio events */
+.blob-react {
+  position: absolute;
+  transform: scale(calc(1 + var(--band) * 0.35));
+  transition: transform 160ms ease-out;
+  will-change: transform;
+}
+
+/* Chat reply words arrive soft and settle sharp */
+.reveal-word {
+  display: inline-block;
+  animation: reveal 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes reveal {
+  from { opacity: 0; filter: blur(6px); transform: translateY(3px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+/* Charging: a light band sweeps across the battery fill */
+.charge-sweep {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: sweep 1.8s ease-in-out infinite;
+}
+@keyframes sweep { to { transform: translateX(100%); } }
+
+/* Themed app icon: a one-colour glyph painted with the theme ink through a mask */
+.mono-glyph {
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* Battery saver: nothing loops */
+.power-save *, .power-save *::before, .power-save *::after { animation-iteration-count: 1 !important; }

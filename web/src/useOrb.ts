@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { native, on, type App, type Card, type InstallStep, type Insets, type LoginEvent, type Media, type OrbState, type VoiceEvent } from "./native";
+import { native, on, type App, type Card, type InstallStep, type Insets, type LoginEvent, type OrbState, type VoiceEvent } from "./native";
 import { reduceRuns, type AgentEvent } from "./run";
 
 export type Login = LoginEvent | { stage: "idle"; provider?: string };
@@ -62,11 +62,9 @@ export function useApps() {
 export function useBattery() {
   const [battery, setBattery] = useState(() => native.battery());
   useEffect(() => {
-    const id = setInterval(() => setBattery(native.battery()), 60_000);
     const off = on("resume", () => setBattery(native.battery()));
     const offLive = on("battery", (b) => setBattery(b as ReturnType<typeof native.battery>));
     return () => {
-      clearInterval(id);
       off();
       offLive();
     };
@@ -74,29 +72,29 @@ export function useBattery() {
   return battery;
 }
 
-export function useNow(intervalMs = 30_000) {
+/** The current time, ticking once a minute exactly on the minute (so the clock never shows a stale minute). */
+export function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), intervalMs);
-    const off = on("resume", () => setNow(new Date()));
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const d = new Date();
+      setNow(d);
+      timer = setTimeout(tick, 60_000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
+    };
+    timer = setTimeout(tick, 60_000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50);
+    const off = on("resume", () => {
+      clearTimeout(timer);
+      tick();
+    });
     return () => {
-      clearInterval(id);
+      clearTimeout(timer);
       off();
     };
-  }, [intervalMs]);
+  }, []);
   return now;
 }
 
-/** The phone's media session plus the local time it arrived, for position extrapolation. */
-export function useMedia() {
-  const [media, setMedia] = useState<{ m: Media; at: number }>(() => ({ m: native.media(), at: Date.now() }));
-  useEffect(() => {
-    const off = on("media", (m: Media) => setMedia({ m, at: Date.now() }));
-    native.mediaRefresh();
-    return off;
-  }, []);
-  return media;
-}
 
 /** True while text to speech is reading a reply. */
 export function useSpeaking() {

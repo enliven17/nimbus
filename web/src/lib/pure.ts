@@ -52,11 +52,38 @@ export function isProviderStep(name: string | undefined): boolean {
   return !!name && !["download", "extract", "packages"].includes(name);
 }
 
-/** Groups consecutive small widgets into one row; every other widget gets a row to itself. */
-export function groupWidgets<T extends string>(ids: T[], small: readonly T[]): T[][] {
-  return ids.reduce<T[][]>((rows, id) => {
-    const last = rows[rows.length - 1];
-    const fits = small.includes(id) && last && small.includes(last[0]);
-    return fits ? [...rows.slice(0, -1), [...last, id]] : [...rows, [id]];
-  }, []);
+
+/** "resets in 2h 10m" style text for a usage window. */
+export function resetsIn(iso: string | undefined, now: number): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return "";
+  const mins = Math.max(0, Math.round((t - now) / 60_000));
+  if (mins < 1) return "resets now";
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d) return `resets in ${d}d ${h}h`;
+  return h ? `resets in ${h}h ${m}m` : `resets in ${m}m`;
+}
+
+/** Chat pacing: how much of the streamed reply to show next. Steady when caught up, faster with a big backlog. */
+export function nextReveal(shown: number, target: string, dtMs: number, finished: boolean): number {
+  if (shown >= target.length) return target.length;
+  const backlog = target.length - shown;
+  const cps = (finished ? 90 : 45) + backlog * 0.6;
+  let next = Math.min(target.length, shown + Math.max(1, Math.round((cps * dtMs) / 1000)));
+  // stop on a word boundary so words appear whole
+  while (next < target.length && !/\s/.test(target[next])) next++;
+  return next;
+}
+
+/** A pasted sign-in code rather than a URL or a sentence. */
+export function looksLikeCode(s: string) {
+  return s.length >= 16 && s.length <= 512 && !/\s/.test(s) && !s.startsWith("http");
+}
+
+/** Claude's code is two long parts joined by "#": safe to send the moment it is pasted. */
+export function looksLikeFullCode(s: string) {
+  const [a, b, extra] = s.split("#");
+  return looksLikeCode(s) && extra === undefined && !!a && !!b && a.length >= 8 && b.length >= 8;
 }

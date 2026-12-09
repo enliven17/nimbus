@@ -24,7 +24,7 @@ export default function Sheet({ open, onClose, header, children, full, scrim, z 
       {open && (
         <>
           {scrim && (
-            <m.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className={`fixed inset-0 bg-ink/20 ${z}`} />
+            <m.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className={`fixed inset-0 bg-ink/15 backdrop-blur-[12px] ${z}`} />
           )}
           <m.div
             key="sheet"
@@ -38,7 +38,7 @@ export default function Sheet({ open, onClose, header, children, full, scrim, z 
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.6 }}
             onDragEnd={(_, info) => shouldDismiss(info) && onClose()}
-            className={`glass-strong fixed inset-x-0 bottom-0 flex flex-col rounded-t-[32px] ${full ? "top-0" : "max-h-[92%]"} ${z}`}
+            className={`glass-strong fixed inset-x-0 bottom-0 mx-auto flex w-full flex-col rounded-t-[32px] tab:max-w-[560px] ${full ? "top-0 tab:top-[4vh] tab:rounded-[32px] tab:bottom-[4vh]" : "max-h-[92%]"} ${z}`}
             style={{ paddingTop: full ? "calc(var(--sat) + 6px)" : 10 }}
           >
             <div className="shrink-0 touch-none" onPointerDown={(e) => drag.start(e)}>
