@@ -32,7 +32,7 @@ export const mediaStore = store<{ m: Media; at: number }>(() => ({ m: safe(nativ
 on("media", (m: Media) => mediaStore.set({ m, at: Date.now() }));
 
 export function useMedia() {
-  useEffect(() => native.mediaRefresh(), []);
+  useEffect(() => { native.mediaRefresh(); }, []);
   return useSyncExternalStore(mediaStore.subscribe, mediaStore.get);
 }
 

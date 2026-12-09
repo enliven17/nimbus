@@ -43,7 +43,11 @@ object Notifs {
         val n = s.notification
         if (s.packageName == ctx.packageName || s.isOngoing) return false
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return false
-        return text(n, Notification.EXTRA_TITLE).isNotEmpty() || text(n, Notification.EXTRA_TEXT).isNotEmpty()
+        val title = text(n, Notification.EXTRA_TITLE)
+        val body = text(n, Notification.EXTRA_TEXT)
+        if (n.category == Notification.CATEGORY_TRANSPORT || n.category == Notification.CATEGORY_SERVICE) return false
+        if (body.isEmpty() && looksInternal(title)) return false
+        return title.isNotEmpty() || body.isNotEmpty()
     }
 
     private fun json(s: StatusBarNotification): JSONObject {
@@ -60,4 +64,9 @@ object Notifs {
     }
 
     private fun text(n: Notification, key: String) = n.extras?.getCharSequence(key)?.toString()?.trim() ?: ""
+
+    /** System placeholders like "MediaOngoingActivity": one CamelCase word naming a component, no message. */
+    fun looksInternal(title: String) =
+        title.isNotEmpty() && title.none { it.isWhitespace() } &&
+            listOf("Activity", "Service", "Receiver", "Provider").any { title.endsWith(it) }
 }

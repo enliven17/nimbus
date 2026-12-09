@@ -155,4 +155,10 @@ class ParsersTest {
         assertEquals("<-05>5", posixTz(-5 * 3600_000))
         assertEquals("<+00>0", posixTz(0))
     }
+
+    @Test fun internalNotificationTitles() {
+        assertTrue(Notifs.looksInternal("MediaOngoingActivity"))
+        assertTrue(!Notifs.looksInternal("Ali"))
+        assertTrue(!Notifs.looksInternal("New message from Activity club"))
+    }
 }

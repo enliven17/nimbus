@@ -20,7 +20,7 @@ export default function Pager({ tiles, cols, rows, icon, onLaunch, onMenu, onFol
   const pages = paginate(tiles, cols * rows);
   const bar = useRef<HTMLDivElement>(null);
   // a fresh pager always starts on page one
-  useEffect(() => onFirstPage(true), []);
+  useEffect(() => { onFirstPage(true); }, []);
 
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;

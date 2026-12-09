@@ -36,7 +36,7 @@ export default function TerminalSheet({ open, onClose, theme, signIn, command }:
   const drag = useDragControls();
   const [hint] = useState(() => localStorage.getItem(HINT_KEY) !== "1");
 
-  useEffect(() => localStorage.setItem(HINT_KEY, "1"), []);
+  useEffect(() => { localStorage.setItem(HINT_KEY, "1"); }, []);
 
   // Type a requested command once the shell is up; a fresh shell needs a moment to print its prompt
   useEffect(() => {

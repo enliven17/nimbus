@@ -19,7 +19,7 @@ export function FolderSheet({ folder, onClose, onLaunch, onMenu }: { folder: Fol
 export function RenameSheet({ folder, onClose }: { folder: Folder | null; onClose: () => void }) {
   const { folderNames } = usePrefs();
   const [name, setName] = useState("");
-  useEffect(() => setName(folder?.name ?? ""), [folder]);
+  useEffect(() => { setName(folder?.name ?? ""); }, [folder]);
   const save = () => {
     if (folder) setPrefs({ folderNames: { ...folderNames, [folder.id]: name.trim().slice(0, 24) } });
     onClose();

@@ -186,7 +186,7 @@ export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0
   posterRef.current = onPoster;
   const kick = useRef<() => void>(() => {});
 
-  useEffect(() => kick.current(), [live, speed]);
+  useEffect(() => { kick.current(); }, [live, speed]);
 
   useEffect(() => {
     const container = containerRef.current;
