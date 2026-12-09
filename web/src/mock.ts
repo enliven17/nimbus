@@ -51,6 +51,7 @@ export const mockBridge = {
     });
   },
   loginCode: () => {},
+  clipboard: () => "demo-code#state",
   cancelLogin: () => emit("login", { stage: "error", text: "Cancelled" }),
   signOut: () => setState({ phase: "login" }),
   ask: (prompt: string) => {

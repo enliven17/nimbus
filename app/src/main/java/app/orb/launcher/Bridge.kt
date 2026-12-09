@@ -2,6 +2,7 @@ package app.orb.launcher
 
 import android.app.Activity
 import android.app.role.RoleManager
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.BatteryManager
@@ -10,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
+import java.util.concurrent.FutureTask
 
 /** Everything the page can ask of the phone. Exposed as `window.Native`. */
 class Bridge(private val activity: Activity, private val web: WebView, private val insets: () -> JSONObject) {
@@ -22,6 +24,16 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     @JavascriptInterface fun appInfo(pkg: String) =
         start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
     @JavascriptInterface fun openUrl(url: String) = start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+
+    /** Clipboard text, read on the main thread (Android only allows it while we have focus). */
+    @JavascriptInterface fun clipboard(): String {
+        val task = FutureTask {
+            val cm = activity.getSystemService(ClipboardManager::class.java)
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString() ?: ""
+        }
+        activity.runOnUiThread(task)
+        return runCatching { task.get() }.getOrDefault("")
+    }
 
     @JavascriptInterface fun install() = Hub.install()
     @JavascriptInterface fun login() = Hub.agent.startLogin()

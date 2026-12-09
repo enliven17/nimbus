@@ -49,6 +49,10 @@ class ParsersTest {
         assertEquals("sk-ant-oat01-AbCdEf_123-xyzXYZ0123456789", LoginParser.token(tok))
     }
 
+    @Test fun cursor_moves_become_spaces() {
+        assertEquals("That doesn't  look", LoginParser.strip("That\u001B[1Cdoesn't\u001B[2Clook\u001B[0m"))
+    }
+
     private val handler = McpHandler({
         listOf(
             Tool("echo", "Echo", JSONObject().put("type", "object")) { it.getString("v") },

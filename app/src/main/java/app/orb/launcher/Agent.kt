@@ -93,6 +93,7 @@ class Agent(
                         openUrl(it)
                     }
                     LoginParser.token(out)?.let { if (tokenFound == null) tokenFound = it }
+                    if (urlSent && tokenFound == null) emit("login", JSONObject().put("stage", "url").put("url", LoginParser.url(out) ?: "").put("text", LoginParser.tail(out)))
                     if (tokenFound != null) break
                 }
             } catch (_: Exception) {
@@ -112,7 +113,16 @@ class Agent(
 
     fun submitLoginCode(code: String) {
         val input = loginInput ?: return
-        thread { runCatching { input.write((code.trim() + "\r").toByteArray()); input.flush() } }
+        thread {
+            runCatching {
+                // Sent in one chunk the CLI treats the Enter as part of a paste, so press it separately
+                input.write(code.trim().toByteArray())
+                input.flush()
+                Thread.sleep(500)
+                input.write("\r".toByteArray())
+                input.flush()
+            }
+        }
     }
 
     fun cancelLogin() {
@@ -155,7 +165,11 @@ object LoginParser {
 
     fun token(out: CharSequence): String? = tokenRe.find(strip(out))?.value
 
-    fun strip(out: CharSequence) = ansi.replace(out, "")
+    private val cursorForward = Regex("\u001B\\[(\\d*)C")
+
+    /** Drops escape codes; the CLI draws spaces as cursor moves, so those become spaces. */
+    fun strip(out: CharSequence) =
+        ansi.replace(cursorForward.replace(out) { " ".repeat(it.groupValues[1].toIntOrNull() ?: 1) }, "")
 
     fun tail(out: CharSequence) = strip(out).lines().map { it.trim() }.filter { it.isNotEmpty() }.takeLast(3).joinToString(" ")
 }

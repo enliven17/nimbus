@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
-import { useState } from "react";
-import { native, type InstallStep, type OrbState } from "../native";
+import { useEffect, useState } from "react";
+import { native, on, type InstallStep, type OrbState } from "../native";
 import type { Login } from "../useOrb";
 import MarbledFluidOrb from "./MarbledFluidOrb";
 
@@ -23,6 +23,15 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
   const current = stepIndex(state, step);
   const installing = state.phase === "installing";
   const waitingBrowser = login.stage === "url";
+
+  // Coming back from the browser with the code already copied: fill it in
+  useEffect(() => {
+    if (!waitingBrowser) return;
+    return on("resume", () => {
+      const clip = native.clipboard().trim();
+      if (looksLikeCode(clip)) setCode(clip);
+    });
+  }, [waitingBrowser]);
 
   const primary = () => {
     native.haptic("confirm");
@@ -81,11 +90,16 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
       <AnimatePresence mode="wait">
         {waitingBrowser ? (
           <motion.div key="code" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-3">
-            <p className="text-[14px] text-ink-soft">Finish signing in in your browser. If it shows a code, paste it here.</p>
+            <p className="text-[14px] text-ink-soft">Finish signing in in your browser, then copy the whole code it shows (including the # in the middle) and paste it here.</p>
+            {cliMessage(login.text) && <p className="rounded-2xl bg-[#ffe1d6] px-4 py-2.5 text-[13px] text-[#9a3a1c]">{cliMessage(login.text)}</p>}
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) { native.loginCode(code); setCode(""); } }}>
               <input value={code} onChange={(e) => setCode(e.target.value)} onFocus={(e) => setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300)} placeholder="Paste code" autoComplete="off"
                 className="glass h-14 min-w-0 flex-1 rounded-full px-5 text-[16px] outline-none placeholder:text-ink-faint" />
-              <button type="submit" className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-white disabled:opacity-40" disabled={!code.trim()}>Send</button>
+              {code.trim() ? (
+                <button type="submit" className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-white">Send</button>
+              ) : (
+                <button type="button" onClick={() => { native.haptic(); setCode(native.clipboard().trim()); }} className="h-14 rounded-full bg-ink px-6 text-[15px] font-medium text-white">Paste</button>
+              )}
             </form>
             <div className="flex gap-2">
               <button onClick={() => login.url && native.openUrl(login.url)} className="glass h-12 flex-1 rounded-full text-[14px] font-medium">Open browser again</button>
@@ -102,6 +116,16 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
       </AnimatePresence>
     </div>
   );
+}
+
+/** The CLI's own complaint about a pasted code, if its last output has one. */
+function cliMessage(text?: string) {
+  const m = text?.match(/✘\s*([^✘]+?)(?:ctrl\+|$)/);
+  return m ? m[1].trim() : "";
+}
+
+function looksLikeCode(s: string) {
+  return s.length >= 16 && s.length <= 512 && !/\s/.test(s) && !s.startsWith("http");
 }
 
 function stepText(step: InstallStep | null): string {

@@ -45,6 +45,7 @@ interface Bridge {
   install(): void;
   login(): void;
   loginCode(code: string): void;
+  clipboard(): string;
   cancelLogin(): void;
   signOut(): void;
   ask(prompt: string, fresh: boolean): void;
@@ -95,6 +96,7 @@ export const native = {
   install: () => bridge.install(),
   login: () => bridge.login(),
   loginCode: (code: string) => bridge.loginCode(code),
+  clipboard: () => bridge.clipboard(),
   cancelLogin: () => bridge.cancelLogin(),
   signOut: () => bridge.signOut(),
   ask: (prompt: string, fresh: boolean) => bridge.ask(prompt, fresh),
