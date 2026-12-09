@@ -1,8 +1,5 @@
-import { AnimatePresence, m } from "motion/react";
-import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { CREATURES } from "../../ascii";
-import { spring } from "../../lib/motion";
 import { setPrefs, usePrefs } from "../../lib/prefs";
 import { albumTheme, resolveTheme, THEME_CHOICES, type ThemeId } from "../../lib/theme";
 import { native } from "../../native";
@@ -49,31 +46,17 @@ function Swatch({ id, size }: { id: ThemeId; size: number }) {
 
 /** Collapsed to the current theme; tap to open the full grid. */
 function ThemePicker({ theme, onPick }: { theme: ThemeId; onPick: (id: ThemeId) => void }) {
-  const [open, setOpen] = useState(false);
-  const current = THEME_CHOICES.find((c) => c.id === theme)?.label ?? "";
   return (
     <>
-      <button onClick={() => { native.haptic(); setOpen(!open); }} aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] active:bg-ink/5">
-        <Swatch id={theme} size={28} />
-        <span className="flex-1">{current}</span>
-        <ChevronDown className={`h-4 w-4 text-ink-faint transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <m.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring} className="overflow-hidden">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 border-t border-ink/5 p-3">
-              {THEME_CHOICES.map(({ id, label }) => (
-                <button key={id} aria-pressed={theme === id} onClick={() => onPick(id)}
-                  className={`flex flex-col items-center gap-1.5 rounded-[18px] py-2.5 ${theme === id ? "bg-ink/5 ring-2 ring-accent" : ""}`}>
-                  <Swatch id={id} size={44} />
-                  <span className="text-[13px]">{label}</span>
-                </button>
-              ))}
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
+      <Strip>
+        {THEME_CHOICES.map(({ id, label }) => (
+          <button key={id} aria-pressed={theme === id} onClick={() => onPick(id)} data-on={theme === id || undefined}
+            className={`flex w-[76px] shrink-0 snap-start flex-col items-center gap-1.5 rounded-[18px] py-2.5 ${theme === id ? "bg-ink/5 ring-2 ring-accent" : ""}`}>
+            <Swatch id={id} size={44} />
+            <span className="text-[13px]">{label}</span>
+          </button>
+        ))}
+      </Strip>
       {theme === "album" && <p className="px-4 pb-3 text-[12px] text-ink-soft">Colours follow the cover of what's playing, and Peach when nothing is.</p>}
     </>
   );
@@ -81,28 +64,31 @@ function ThemePicker({ theme, onPick }: { theme: ThemeId; onPick: (id: ThemeId) 
 
 const BACKGROUNDS = [...CREATURES.map((c) => ({ id: c.id, label: c.label })), { id: "gradient", label: "Gradient" }, { id: "flow", label: "Flowing gradient" }, { id: "solid", label: "Solid" }];
 
-/** Collapsed to the current choice, like the theme picker, so Settings stays short. */
+/** One scrollable row: every choice stays visible without making Settings tall. */
 function BackgroundPicker({ value, onPick }: { value: string; onPick: (id: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const current = BACKGROUNDS.find((b) => b.id === value)?.label ?? value;
   return (
-    <>
-      <button onClick={() => { native.haptic(); setOpen(!open); }} aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] active:bg-ink/5">
-        <span className="flex-1">{current}</span>
-        <ChevronDown className={`h-4 w-4 text-ink-faint transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <m.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring} className="overflow-hidden">
-            <div className="flex flex-wrap gap-2 border-t border-ink/5 p-3">
-              {BACKGROUNDS.map((b) => (
-                <button key={b.id} aria-pressed={value === b.id} onClick={() => onPick(b.id)} className={chip(value === b.id)}>{b.label}</button>
-              ))}
-            </div>
-          </m.div>
-        )}
-      </AnimatePresence>
-    </>
+    <Strip>
+      {BACKGROUNDS.map((b) => (
+        <button key={b.id} aria-pressed={value === b.id} onClick={() => onPick(b.id)} data-on={value === b.id || undefined}
+          className={`${chip(value === b.id)} shrink-0 snap-start whitespace-nowrap`}>{b.label}</button>
+      ))}
+    </Strip>
+  );
+}
+
+/** Horizontal row that starts scrolled to the selected item; the faded right edge shows there is more. */
+function Strip({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    const on = row?.querySelector<HTMLElement>("[data-on]");
+    // scrollLeft only: scrollIntoView would also scroll the Settings sheet itself
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, []);
+  return (
+    <div ref={ref} className="no-scrollbar flex snap-x gap-2 overflow-x-auto p-3"
+      style={{ maskImage: "linear-gradient(90deg, #000 85%, transparent)", WebkitMaskImage: "linear-gradient(90deg, #000 85%, transparent)" }}>
+      {children}
+    </div>
   );
 }
