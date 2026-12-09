@@ -22,22 +22,7 @@ export default function Appearance() {
         <ThemePicker theme={prefs.theme} onPick={(theme) => pick({ theme })} />
       </Section>
       <Section title="Background">
-        <div className="flex flex-wrap gap-2 p-3">
-          {CREATURES.map((c) => (
-            <button key={c.id} aria-pressed={prefs.background === c.id} onClick={() => pick({ background: c.id })} className={chip(prefs.background === c.id)}>
-              {c.label}
-            </button>
-          ))}
-          <button aria-pressed={prefs.background === "gradient"} onClick={() => pick({ background: "gradient" })} className={chip(prefs.background === "gradient")}>
-            Gradient
-          </button>
-          <button aria-pressed={prefs.background === "flow"} onClick={() => pick({ background: "flow" })} className={chip(prefs.background === "flow")}>
-            Flowing gradient
-          </button>
-          <button aria-pressed={prefs.background === "solid"} onClick={() => pick({ background: "solid" })} className={chip(prefs.background === "solid")}>
-            Solid
-          </button>
-        </div>
+        <BackgroundPicker value={prefs.background} onPick={(background) => pick({ background })} />
         <SettingRow label="Move with music" hint="The background pulses to what's playing. Sound is analysed on the phone only, never recorded or sent anywhere. Android asks for microphone access the first time.">
           <Toggle on={prefs.moveWithMusic} label="Move with music" onChange={(moveWithMusic) => setPrefs({ moveWithMusic })} />
         </SettingRow>
@@ -90,6 +75,34 @@ function ThemePicker({ theme, onPick }: { theme: ThemeId; onPick: (id: ThemeId) 
         )}
       </AnimatePresence>
       {theme === "album" && <p className="px-4 pb-3 text-[12px] text-ink-soft">Colours follow the cover of what's playing, and Peach when nothing is.</p>}
+    </>
+  );
+}
+
+const BACKGROUNDS = [...CREATURES.map((c) => ({ id: c.id, label: c.label })), { id: "gradient", label: "Gradient" }, { id: "flow", label: "Flowing gradient" }, { id: "solid", label: "Solid" }];
+
+/** Collapsed to the current choice, like the theme picker, so Settings stays short. */
+function BackgroundPicker({ value, onPick }: { value: string; onPick: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const current = BACKGROUNDS.find((b) => b.id === value)?.label ?? value;
+  return (
+    <>
+      <button onClick={() => { native.haptic(); setOpen(!open); }} aria-expanded={open}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] active:bg-ink/5">
+        <span className="flex-1">{current}</span>
+        <ChevronDown className={`h-4 w-4 text-ink-faint transition-transform duration-300 ${open ? "rotate-180" : ""}`} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <m.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring} className="overflow-hidden">
+            <div className="flex flex-wrap gap-2 border-t border-ink/5 p-3">
+              {BACKGROUNDS.map((b) => (
+                <button key={b.id} aria-pressed={value === b.id} onClick={() => onPick(b.id)} className={chip(value === b.id)}>{b.label}</button>
+              ))}
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

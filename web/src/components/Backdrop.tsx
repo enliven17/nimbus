@@ -47,7 +47,9 @@ export default function Backdrop({ theme, background, paused, reactive }: Props)
   );
 }
 
-const blob = (color: string) => `radial-gradient(circle, ${color} 0%, transparent 68%)`;
+// eased falloff (several stops) so the blob edge melts away instead of reading as a disc
+const blob = (color: string) =>
+  `radial-gradient(circle, ${color} 0%, color-mix(in srgb, ${color} 72%, transparent) 22%, color-mix(in srgb, ${color} 38%, transparent) 42%, color-mix(in srgb, ${color} 12%, transparent) 60%, transparent 74%)`;
 
 /** Each blob sits in a wrapper that swells with one band; the inner blob keeps its slow drift. */
 function Blobs({ reactive, flow = false, paused = false }: { reactive: boolean; flow?: boolean; paused?: boolean }) {
