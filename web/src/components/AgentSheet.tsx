@@ -1,9 +1,9 @@
 import { AnimatePresence, m } from "motion/react";
-import { ArrowDown, CheckCircle2, ChevronDown, Loader2, RotateCcw, VolumeX, XCircle } from "lucide-react";
+import { ArrowDown, ChevronDown, RotateCcw, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "../brand";
 import { native } from "../native";
-import { describe, type Run, type Step } from "../run";
+import { type Run } from "../run";
 import Reply from "./chat/Reply";
 import BotAvatar from "./bots/BotAvatar";
 import { useMood } from "./bots/useMood";
@@ -126,12 +126,10 @@ function RunView({ run, instant }: { run: Run; instant: boolean }) {
         </m.div>
       )}
 
-      {run.steps.length > 0 && <Steps steps={run.steps} />}
-
       <div className="mt-3" aria-live="polite">
         {run.text ? (
           <Reply text={run.text} streaming={working} instant={instant} />
-        ) : working && run.steps.length === 0 ? (
+        ) : working ? (
           <Thinking />
         ) : null}
         {run.status === "error" && <p className="mt-2 rounded-2xl bg-accent/15 px-3.5 py-2.5 text-[14px] text-accent-deep">{run.error}</p>}
@@ -140,28 +138,6 @@ function RunView({ run, instant }: { run: Run; instant: boolean }) {
   );
 }
 
-function Steps({ steps }: { steps: Step[] }) {
-  return (
-    <div className="mt-3 rounded-[22px] bg-surface/70 p-3">
-      <div className="space-y-2">
-        <AnimatePresence initial={false}>
-          {steps.map((s) => (
-            <m.div key={s.id} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2.5 text-[14px]">
-              {s.status === "ok" ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-accent" />
-              ) : s.status === "error" ? (
-                <XCircle className="h-4 w-4 shrink-0 text-ink-faint" />
-              ) : (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" />
-              )}
-              <span className={s.status === "running" ? "text-ink" : "text-ink-soft"}>{describe(s)}</span>
-            </m.div>
-          ))}
-        </AnimatePresence>
-      </div>
-    </div>
-  );
-}
 
 function Thinking() {
   return (
