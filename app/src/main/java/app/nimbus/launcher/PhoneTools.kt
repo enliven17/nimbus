@@ -46,7 +46,7 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
             )
             "Alarm set for %02d:%02d".format(a.getInt("hour"), a.getInt("minute"))
         },
-        Tool("set_timer", "Start a countdown timer.", schema(reqInt("seconds", "Length in seconds"), opt("label", "Timer label"))) { a ->
+        Tool("set_timer", "Start a countdown timer.", schema(reqInt("seconds", "Length in seconds, e.g. 120 for 2 minutes"), opt("label", "Timer label"))) { a ->
             start(
                 Intent(AlarmClock.ACTION_SET_TIMER)
                     .putExtra(AlarmClock.EXTRA_LENGTH, a.getInt("seconds"))

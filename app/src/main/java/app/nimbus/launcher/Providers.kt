@@ -18,6 +18,9 @@ interface Provider {
     /** Shell script run in the guest to install the CLI. */
     val installScript: String
 
+    /** Installs into the guest, reporting progress (0-100, or null when unknown) and a status line. Returns the exit code. */
+    fun install(linux: Linux, onStep: (progress: Int?, line: String) -> Unit): Int = linux.sh(installScript) { onStep(null, it) }
+
     fun isInstalled(linux: Linux): Boolean
     fun isConnected(linux: Linux, prefs: SharedPreferences): Boolean
 
@@ -93,6 +96,9 @@ object Providers {
         ),
         // No print mode: prompts open in the terminal
         CliProvider("grok", "Grok", "xAI", npm = "@xai-official/grok"),
+        HermesProvider.create(),
+        // Optional extra, last: never picked unless the user downloads it in Settings
+        LocalProvider,
     )
     fun byId(id: String?): Provider? = all.firstOrNull { it.id == id }
 

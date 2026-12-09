@@ -9,18 +9,19 @@ class Agent(
     private val linux: Linux,
     private val prefs: SharedPreferences,
     private val mcpUrl: () -> String,
+    private val tools: () -> List<Tool>,
     private val emit: (String, JSONObject) -> Unit,
     private val openUrl: (String) -> Unit,
 ) {
     @Volatile private var run: Process? = null
     @Volatile private var login: LoginSession? = null
 
-    val isRunning get() = run != null
+    val isRunning get() = run != null || LocalProvider.busy
 
-    /** The provider in use: the saved choice, else the first one that is signed in. */
+    /** The provider in use: the saved choice, else the first one that is signed in. Offline AI only when chosen. */
     val provider: Provider?
         get() = Providers.byId(prefs.getString(KEY_PROVIDER, null))
-            ?: Providers.all.firstOrNull { it.isInstalled(linux) && it.isConnected(linux, prefs) }
+            ?: Providers.all.firstOrNull { it !== LocalProvider && it.isInstalled(linux) && it.isConnected(linux, prefs) }
 
     val isConnected get() = provider?.let { it.isInstalled(linux) && it.isConnected(linux, prefs) } == true
 
@@ -36,7 +37,8 @@ class Agent(
     fun ask(prompt: String, fresh: Boolean) {
         val p = provider
         if (p == null || !isConnected) return emit("agent", JSONObject().put("type", "error").put("text", "Connect an AI first"))
-        if (run != null) return
+        if (isRunning) return
+        if (p === LocalProvider) return LocalProvider.ask(linux, tools(), prompt, fresh) { emit("agent", it) }
         p.prepare(linux, mcpUrl())
         if (p is CliProvider && p.interactive) {
             return emit("agent", JSONObject().put("type", "terminal").put("command", p.terminalCommand(prompt)).put("provider", p.id))
@@ -77,10 +79,12 @@ class Agent(
 
     fun cancel() {
         run?.destroy()
+        LocalProvider.cancel()
     }
 
     fun forgetSession() {
         provider?.let { prefs.edit().remove("session_${it.id}").apply() }
+        LocalProvider.forget()
     }
 
     fun signOut(id: String) {

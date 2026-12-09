@@ -25,6 +25,8 @@ class CliProvider(
     private val credentials: String? = null,
     /** Writes MCP config pointing at the phone server. */
     private val mcp: ((Linux, String) -> Unit)? = null,
+    private val parser: (String) -> List<JSONObject> = GenericParser::parse,
+    private val environment: () -> Map<String, String> = { emptyMap() },
 ) : Provider {
     override val installScript: String
         get() = script ?: "set -e; command -v npm >/dev/null || apk add --no-progress nodejs npm; " +
@@ -56,7 +58,8 @@ class CliProvider(
     /** The terminal line for one prompt, for providers without a print mode. */
     fun terminalCommand(prompt: String) = "$bin " + shellQuote(prompt)
 
-    override fun parse(line: String) = GenericParser.parse(line)
+    override fun parse(line: String) = parser(line)
+    override fun env(prefs: SharedPreferences) = environment()
 
     override fun signOut(linux: Linux, prefs: SharedPreferences) {
         credentials?.let { linux.guestFile(it).delete() }

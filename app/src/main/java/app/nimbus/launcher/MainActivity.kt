@@ -141,6 +141,12 @@ class MainActivity : Activity() {
     @Deprecated("Launcher handles back itself")
     override fun onBackPressed() = send("back", "{}")
 
+    // Offline AI holds about a gigabyte while loaded; give it back when Android runs short
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW && level != TRIM_MEMORY_UI_HIDDEN) LocalProvider.onLowMemory()
+    }
+
     override fun onDestroy() {
         if (Hub.sink == ::send) Hub.sink = null
         web.destroy()

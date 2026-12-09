@@ -45,6 +45,7 @@ object Hub {
         agent = Agent(
             linux, prefs,
             mcpUrl = { mcp.url },
+            tools = { tools.all },
             emit = ::emit,
             openUrl = { url ->
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -80,11 +81,13 @@ object Hub {
             try {
                 installStep = JSONObject().put("name", p.id)
                 emit("install", installStep!!)
-                val rc = linux.sh(p.installScript) { line ->
-                    installStep = JSONObject().put("name", p.id).put("progress", JSONObject.NULL).put("line", line)
+                val rc = p.install(linux) { progress, line ->
+                    installStep = JSONObject().put("name", p.id).put("progress", progress ?: JSONObject.NULL).put("line", line)
                     emit("install", installStep!!)
                 }
                 check(rc == 0 && p.isInstalled(linux)) { "${p.name} install failed" }
+                // Nothing to sign in to: downloading it in Settings is the user picking it
+                if (p === LocalProvider) agent.select(p.id)
             } catch (e: Exception) {
                 installError = e.message ?: "Install failed"
             } finally {

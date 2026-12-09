@@ -76,17 +76,21 @@ class Linux(ctx: Context) {
     private fun rootfsUrl() =
         "https://dl-cdn.alpinelinux.org/alpine/v$ALPINE_BRANCH/releases/$arch/alpine-minirootfs-$ALPINE_VERSION-$arch.tar.gz"
 
-    private fun download(url: String, to: File, onProgress: (Int) -> Unit) {
+    /** Downloads to [to]; with [resume], a partial file left by an earlier try is continued. */
+    fun download(url: String, to: File, resume: Boolean = false, onProgress: (Int) -> Unit) {
+        val have = if (resume && to.exists()) to.length() else 0L
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 20_000
         conn.readTimeout = 30_000
+        if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
         try {
-            if (conn.responseCode != 200) error("Download failed (HTTP ${conn.responseCode})")
-            val total = conn.contentLengthLong
-            var done = 0L
+            val partial = conn.responseCode == 206
+            if (conn.responseCode != 200 && !partial) error("Download failed (HTTP ${conn.responseCode})")
+            var done = if (partial) have else 0L
+            val total = conn.contentLengthLong.let { if (it > 0) it + done else it }
             var last = -1
             conn.inputStream.use { input ->
-                to.outputStream().use { out ->
+                java.io.FileOutputStream(to, partial).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
                         val n = input.read(buf)

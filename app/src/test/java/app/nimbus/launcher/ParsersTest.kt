@@ -121,4 +121,25 @@ class ParsersTest {
         val b = Audio.bands(loudBass)
         assertTrue(b[0] > 0.5f && b[2] < 0.05f)
     }
+
+    @Test fun hermes_stream_json() {
+        assertEquals("start", HermesParser.parse("""{"type":"system","subtype":"init","model":"m","session_id":"s1"}""").single().getString("type"))
+        assertEquals("Hi", HermesParser.parse("""{"type":"text","text":"Hi"}""").single().getString("text"))
+        val t = HermesParser.parse("""{"type":"tool_use","name":"mcp__phone__set_timer","tool_call_id":"c1","input":{"seconds":60}}""").single()
+        assertEquals("tool", t.getString("type"))
+        assertEquals("set_timer", t.getString("name"))
+        assertEquals("c1", t.getString("id"))
+        val r = HermesParser.parse("""{"type":"tool_result","name":"mcp__phone__set_timer","tool_call_id":"c1","is_error":false}""").single()
+        assertEquals("c1", r.getString("id"))
+        assertTrue(r.getBoolean("ok"))
+        // no tool_call_id: the name pairs start and end
+        assertEquals("terminal", HermesParser.parse("""{"type":"tool_use","name":"terminal"}""").single().getString("id"))
+        val d = HermesParser.parse("""{"type":"result","session_id":"s1","exit_code":0,"text":"Done","duration_ms":5}""").single()
+        assertEquals("done", d.getString("type"))
+        assertTrue(d.getBoolean("ok"))
+        assertEquals("s1", d.getString("session"))
+        val f = HermesParser.parse("""{"type":"result","session_id":"s1","exit_code":1,"text":"","error":"No API key"}""").single()
+        assertEquals(false, f.getBoolean("ok"))
+        assertEquals("No API key", f.getString("text"))
+    }
 }
