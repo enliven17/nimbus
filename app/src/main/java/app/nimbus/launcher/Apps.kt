@@ -86,44 +86,28 @@ class Apps(private val ctx: Context) {
     private val monos = ConcurrentHashMap<String, ByteArray>()
 
     /**
-     * A one-colour glyph (white on transparent) the page tints with the theme: the app's themed-icon
-     * layer when it has one (Android 13+), else the adaptive foreground's silhouette, else the icon's dark parts.
+     * The app's own themed-icon layer (Android 13+) as a white glyph the page tints with the theme.
+     * Apps without one get null (404), and the page shows their real icon: guessed silhouettes looked broken.
      */
     fun monoPng(pkg: String): ByteArray? = monos[pkg] ?: runCatching {
-        val d = ctx.packageManager.getApplicationIcon(pkg)
+        if (android.os.Build.VERSION.SDK_INT < 33) return@runCatching null
+        val adaptive = ctx.packageManager.getApplicationIcon(pkg) as? android.graphics.drawable.AdaptiveIconDrawable
+        val glyph = adaptive?.monochrome ?: return@runCatching null
         val size = 144
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val adaptive = d as? android.graphics.drawable.AdaptiveIconDrawable
-        val layer = if (android.os.Build.VERSION.SDK_INT >= 33) adaptive?.monochrome else null
-        val glyph = layer ?: adaptive?.foreground
-        if (glyph != null) {
-            // Adaptive layers are 108dp with the visible part in the middle 72dp: draw 1.5x so that part fills
-            val pad = size / 4
-            glyph.setBounds(-pad, -pad, size + pad, size + pad)
-            glyph.draw(canvas)
-            whiten(bmp, byLuminance = false)
-        } else {
-            d.setBounds(0, 0, size, size)
-            d.draw(canvas)
-            whiten(bmp, byLuminance = true)
-        }
+        // Adaptive layers are 108dp with the visible part in the middle 72dp: draw 1.5x so that part fills
+        val pad = size / 4
+        glyph.setBounds(-pad, -pad, size + pad, size + pad)
+        glyph.draw(Canvas(bmp))
+        whiten(bmp)
         ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }.getOrNull()?.also { remember(monos, pkg, it) }
 
-    /** Turns pixels white, keeping alpha (or, for flat icons, using darkness as alpha so the logo shows). */
-    private fun whiten(bmp: Bitmap, byLuminance: Boolean) {
+    /** Turns pixels white, keeping alpha. */
+    private fun whiten(bmp: Bitmap) {
         val px = IntArray(bmp.width * bmp.height)
         bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-        for (i in px.indices) {
-            val c = px[i]
-            val a = c ushr 24
-            val alpha = if (!byLuminance) a else {
-                val lum = (0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)) / 255.0
-                (a * (1.0 - lum)).toInt().coerceIn(0, 255)
-            }
-            px[i] = (alpha shl 24) or 0xFFFFFF
-        }
+        for (i in px.indices) px[i] = (px[i] and 0xFF000000.toInt()) or 0xFFFFFF
         bmp.setPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
     }
 

@@ -1,5 +1,4 @@
 import { memo, useEffect, useState } from "react";
-import { usePrefs } from "../lib/prefs";
 import { isDevice, native, type App } from "../native";
 
 /** Whether a package's one-colour glyph loaded; remembered so each icon is probed once per session. */
@@ -19,14 +18,17 @@ function useMono(pkg: string, enabled: boolean) {
 
 const monoUrl = (pkg: string) => native.iconUrl(pkg).replace(/\.png$/, ".mono.png");
 
-/** An app icon: by default a themed tile with the app's glyph painted in the theme colour. */
-export default memo(function AppIcon({ app, size }: { app: App; size: number }) {
-  const { themedIcons } = usePrefs();
-  const mono = useMono(app.pkg, themedIcons);
+/**
+ * An app icon. `themed` (the home dock, when "Themed dock icons" is on) paints the app's Android 13 themed glyph
+ * in the theme colour on a tinted tile; apps without one show their normal icon in the same tile shape.
+ */
+export default memo(function AppIcon({ app, size, themed = false }: { app: App; size: number; themed?: boolean }) {
+  const mono = useMono(app.pkg, themed);
   const radius = Math.round(size * 0.3);
   const url = native.iconUrl(app.pkg);
 
-  if (themedIcons) {
+  // only apps that ship a real themed layer get tinted; the rest keep their own colours on purpose
+  if (themed && (mono || !url)) {
     const glyph = Math.round(size * 0.62);
     return (
       <span className="grid shrink-0 place-items-center bg-accent/15" style={{ width: size, height: size, borderRadius: radius }}>

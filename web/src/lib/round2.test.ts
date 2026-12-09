@@ -135,10 +135,10 @@ describe("pure helpers", () => {
     expect(p.usage).toBe("both");
     expect(p.theme).toBe("album");
     expect(p.moveWithMusic).toBe(true);
-    // original icons by default, and once for saves from before the change
-    expect(loadPrefs(null).themedIcons).toBe(false);
-    expect(loadPrefs(JSON.stringify({ themedIcons: true })).themedIcons).toBe(false);
-    expect(loadPrefs(JSON.stringify({ themedIcons: true, prefsVersion: 2 })).themedIcons).toBe(true);
+    // themed dock icons are on by default, switched on once for older saves, then respected
+    expect(loadPrefs(null).themedIcons).toBe(true);
+    expect(loadPrefs(JSON.stringify({ themedIcons: false, prefsVersion: 2 })).themedIcons).toBe(true);
+    expect(loadPrefs(JSON.stringify({ themedIcons: false, prefsVersion: 3 })).themedIcons).toBe(false);
     expect(loadPrefs(JSON.stringify({ folders: [{ id: "a", name: "W", apps: [] }, { id: "b", name: "X", apps: ["p"] }, 3] })).folders).toEqual([{ id: "b", name: "X", apps: ["p"] }]);
     expect(p.dock.every((d) => typeof d === "string")).toBe(true);
   });

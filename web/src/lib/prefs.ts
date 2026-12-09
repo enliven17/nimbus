@@ -47,7 +47,7 @@ export interface Prefs {
 export const WIDGET_IDS: WidgetId[] = ["notifications", "music", "usage", "clock", "battery", "ai", "terminal"];
 const USAGE_VIEWS: UsageView[] = ["both", "session", "week", "off"];
 
-const PREFS_VERSION = 2;
+const PREFS_VERSION = 3;
 
 export const DEFAULT_PREFS: Prefs = {
   theme: DEFAULT_THEME,
@@ -56,7 +56,7 @@ export const DEFAULT_PREFS: Prefs = {
   readAloud: false,
   usage: "both",
   moveWithMusic: true,
-  themedIcons: false,
+  themedIcons: true,
   dock: [],
   folders: [],
   prefsVersion: PREFS_VERSION,
@@ -86,8 +86,8 @@ export function loadPrefs(raw: string | null): Prefs {
     readAloud: data.readAloud === true,
     usage: USAGE_VIEWS.includes(data.usage as UsageView) ? (data.usage as UsageView) : "both",
     moveWithMusic: data.moveWithMusic !== false,
-    // v2 made original icons the default: older saves switch to them once
-    themedIcons: (data.prefsVersion ?? 1) >= 2 && data.themedIcons === true,
+    // v3: the setting now means "themed dock icons" and is on by default, so older saves start with it on once
+    themedIcons: (data.prefsVersion ?? 1) >= 3 ? data.themedIcons !== false : true,
     dock: Array.isArray(data.dock) ? data.dock.filter((p): p is string => typeof p === "string").slice(0, 5) : [],
     folders: normalizeFolders(data.folders),
     prefsVersion: PREFS_VERSION,

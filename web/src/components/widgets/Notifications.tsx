@@ -1,4 +1,5 @@
 import { AnimatePresence, m } from "motion/react";
+import { forwardRef } from "react";
 import { useNotifications } from "../../lib/live";
 import { spring } from "../../lib/motion";
 import { native, type PhoneNotification } from "../../native";
@@ -21,13 +22,16 @@ interface Props {
  */
 export default function NotificationStack({ now, expanded, onExpand }: Props) {
   const { access, list } = useNotifications();
-  if (!access || !list.length) return null;
+  // the stack stays mounted while access is on, so the very first notification animates in too
+  if (!access) return null;
   const open = expanded && list.length > 1;
   const shown = open ? list : list.slice(0, BEHIND + 1);
 
   return (
-    <div className={open ? "no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain" : "relative"}
-      style={open ? undefined : { paddingBottom: PEEK * (shown.length - 1) }}
+    <m.div className={open ? "no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain" : "relative"}
+      initial={false}
+      animate={{ paddingBottom: open ? 0 : PEEK * Math.max(0, shown.length - 1) }}
+      transition={spring}
       onClickCapture={(e) => {
         // collapsed with more than one: the first tap fans the stack out instead of opening the front card
         if (open || list.length < 2) return;
@@ -42,18 +46,21 @@ export default function NotificationStack({ now, expanded, onExpand }: Props) {
         <button onClick={() => { native.haptic(); onExpand(false); }} className="h-10 shrink-0 rounded-full text-[13px] text-ink-soft active:bg-ink/5">Show less</button>
       )}
       {!open && list.length > shown.length && <span className="sr-only">{`${list.length - shown.length} more`}</span>}
-    </div>
+    </m.div>
   );
 }
 
-function StackCard({ n, now, depth }: { n: PhoneNotification; now: number; depth: number }) {
+// forwardRef: AnimatePresence popLayout measures each card through its ref
+const StackCard = forwardRef<HTMLDivElement, { n: PhoneNotification; now: number; depth: number }>(function StackCard({ n, now, depth }, ref) {
   const front = depth === 0;
   return (
     <m.div
+      ref={ref}
       layout
-      initial={{ opacity: 0, y: -10 }}
+      // a new card drops in from above while the old front slides back into the stack
+      initial={{ opacity: 0, y: -28, scale: 0.96 }}
       animate={{ opacity: 1 - depth * 0.12, y: depth * PEEK, scale: 1 - depth * 0.05 }}
-      exit={{ opacity: 0, x: -120 }}
+      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.2 } }}
       transition={spring}
       className={front ? "relative shrink-0" : "absolute inset-x-0 top-0"}
       style={{ zIndex: 10 - depth, transformOrigin: "50% 100%" }}
@@ -84,4 +91,4 @@ function StackCard({ n, now, depth }: { n: PhoneNotification; now: number; depth
       </m.button>
     </m.div>
   );
-}
+});

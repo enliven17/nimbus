@@ -12,7 +12,7 @@ const AsciiBackground = lazy(() =>
 
 interface Props {
   theme: Theme;
-  /** "gradient" or an ASCII creature id. */
+  /** "gradient", "solid" or an ASCII creature id. */
   background: string;
   paused: boolean;
   /** Music is playing and the user wants the wallpaper to move with it. */
@@ -21,6 +21,8 @@ interface Props {
 
 /** Wallpaper behind every screen: drifting colour blobs, or an ASCII animal loaded on demand. */
 export default function Backdrop({ theme, background, paused, reactive }: Props) {
+  // just the theme colour: no canvas, no blobs, nothing running
+  if (background === "solid") return <div aria-hidden className="pointer-events-none fixed inset-0" style={{ background: "var(--bg-2)" }} />;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" style={{ background: "linear-gradient(180deg,var(--bg-1) 0%,var(--bg-2) 55%,var(--bg-3) 100%)" }}>
       {background === "gradient" ? (

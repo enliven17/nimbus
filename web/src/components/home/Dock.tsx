@@ -37,6 +37,7 @@ export default function Dock({ apps, onTerminal }: { apps: App[] | null; onTermi
 }
 
 function Slot({ app, onEdit }: { app?: App; onEdit: () => void }) {
+  const themed = usePrefs().themedIcons;
   const press = usePress({
     onTap: () => {
       if (!app) return onEdit();
@@ -50,7 +51,7 @@ function Slot({ app, onEdit }: { app?: App; onEdit: () => void }) {
     <m.button whileTap={{ scale: 0.9 }} {...press} aria-label={app ? `${app.label}. Long press to change` : "Add an app to the dock"}
       className="grid aspect-square w-full place-items-center rounded-[18px]">
       {app ? (
-        <AppIcon app={app} size={46} />
+        <AppIcon app={app} size={46} themed={themed} />
       ) : (
         <span className="grid h-[46px] w-[46px] place-items-center rounded-[14px] border-[1.5px] border-dashed border-ink/20 text-ink-faint"><Plus className="h-5 w-5" /></span>
       )}

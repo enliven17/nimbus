@@ -41,12 +41,15 @@ export default function Appearance() {
           <button aria-pressed={prefs.background === "gradient"} onClick={() => pick({ background: "gradient" })} className={chip(prefs.background === "gradient")}>
             Gradient
           </button>
+          <button aria-pressed={prefs.background === "solid"} onClick={() => pick({ background: "solid" })} className={chip(prefs.background === "solid")}>
+            Solid
+          </button>
         </div>
         <SettingRow label="Move with music" hint="The background pulses to what's playing. Sound is analysed on the phone only, never recorded or sent anywhere. Android asks for microphone access the first time.">
           <Toggle on={prefs.moveWithMusic} label="Move with music" onChange={(moveWithMusic) => setPrefs({ moveWithMusic })} />
         </SettingRow>
-        <SettingRow label="Themed icons" hint="App icons in your theme colours">
-          <Toggle on={prefs.themedIcons} label="Themed icons" onChange={(themedIcons) => setPrefs({ themedIcons })} />
+        <SettingRow label="Themed dock icons" hint="Dock icons in your theme colours, for apps that support it">
+          <Toggle on={prefs.themedIcons} label="Themed dock icons" onChange={(themedIcons) => setPrefs({ themedIcons })} />
         </SettingRow>
       </Section>
     </>
