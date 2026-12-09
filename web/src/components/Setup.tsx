@@ -35,18 +35,18 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
 
   return (
     <div className="pt-safe pb-safe relative flex h-full flex-col px-6">
-      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 24 }} className="mx-auto mt-10">
-        <MarbledFluidOrb size={150} speed={installing || waitingBrowser ? 2 : 1} />
+      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: "spring", stiffness: 200, damping: 24 }} className="mx-auto mt-6">
+        <MarbledFluidOrb size={120} speed={installing || waitingBrowser ? 2 : 1} />
       </motion.div>
 
-      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, type: "spring", stiffness: 260, damping: 28 }} className="mt-8">
+      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1, type: "spring", stiffness: 260, damping: 28 }} className="mt-6">
         <h1 className="text-[34px] font-normal leading-[1.08] tracking-[-0.03em]">Your phone,<br />run by Claude</h1>
         <p className="mt-3 text-[15px] leading-relaxed text-ink-soft">
           Ask in plain words. Orb opens apps, sets alarms, drafts messages and pins what matters to your home screen.
         </p>
       </motion.div>
 
-      <div className="glass mt-7 rounded-[26px] p-2 shadow-card">
+      <div className="glass mt-6 rounded-[26px] p-2 shadow-card">
         {STEPS.map((s, i) => {
           const done = i < current;
           const active = i === current;
@@ -71,7 +71,7 @@ export default function Setup({ state, step, login, onLogin }: { state: OrbState
         </AnimatePresence>
       </div>
 
-      <div className="flex-1" />
+      <div className="min-h-5 flex-1" />
 
       {state.error && <p className="mb-3 rounded-2xl bg-[#ffe1d6] px-4 py-3 text-[14px] text-[#9a3a1c]">{state.error}. Check your connection and try again.</p>}
       {login.stage === "error" && <p className="mb-3 rounded-2xl bg-[#ffe1d6] px-4 py-3 text-[14px] text-[#9a3a1c]">Sign in did not finish{login.text ? `: ${login.text}` : ""}</p>}
