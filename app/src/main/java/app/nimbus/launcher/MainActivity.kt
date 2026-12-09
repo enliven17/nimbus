@@ -93,6 +93,8 @@ class MainActivity : Activity() {
         web.resumeTimers()
         Hub.sink = ::send
         send("resume", "{}")
+        // The keyboard inset can be stale after another app was in front: ask for fresh insets
+        web.requestApplyInsets()
         Hub.media.refresh()
         if (battery == null) battery = Battery.watch(this) { send("battery", it.toString()) }
     }
@@ -100,6 +102,7 @@ class MainActivity : Activity() {
     // The page stops its animation loops while we are behind another app
     override fun onPause() {
         send("pause", "{}")
+        closeKeyboard()
         Hub.audio.stop()
         battery?.let { unregisterReceiver(it) }
         battery = null
@@ -107,6 +110,14 @@ class MainActivity : Activity() {
         web.onPause()
         web.pauseTimers()
         super.onPause()
+    }
+
+    /** Leaving with the keyboard up would otherwise leave the prompt floating mid-screen on return. */
+    private fun closeKeyboard() {
+        web.evaluateJavascript("document.activeElement && document.activeElement.blur()", null)
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(web.windowToken, 0)
+        insets = JSONObject(insets.toString()).put("ime", 0)
+        send("insets", insets.toString())
     }
 
     @Deprecated("Deprecated in Java")
