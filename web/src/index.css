@@ -103,6 +103,18 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   /* Two legs (out and back) then rest, so an idle home costs no compositor frames */
   animation: drift 20s ease-in-out 2 alternate both;
 }
+/* Flowing gradient: the blobs keep wandering slowly forever; transform only, so the GPU compositor does it */
+.blobs-flow .blob { animation: flow 26s ease-in-out infinite alternate; }
+.blobs-flow .blob-react:nth-child(2) .blob { animation-duration: 34s; animation-direction: alternate-reverse; }
+.blobs-flow .blob-react:nth-child(3) .blob { animation-duration: 41s; }
+.blobs-paused .blob { animation-play-state: paused; }
+@keyframes flow {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  33% { transform: translate3d(90px, 70px, 0) scale(1.25) rotate(40deg); }
+  66% { transform: translate3d(-60px, 140px, 0) scale(0.9) rotate(80deg); }
+  100% { transform: translate3d(40px, -80px, 0) scale(1.15) rotate(120deg); }
+}
+@media (prefers-reduced-motion: reduce) { .blobs-flow .blob { animation: none; } }
 @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(28px, -22px, 0) scale(1.1); } }
 
 .orb-shell {

@@ -12,7 +12,7 @@ const AsciiBackground = lazy(() =>
 
 interface Props {
   theme: Theme;
-  /** "gradient", "solid" or an ASCII creature id. */
+  /** "gradient", "flow" (animated gradient), "solid" or an ASCII creature id. */
   background: string;
   paused: boolean;
   /** Music is playing and the user wants the wallpaper to move with it. */
@@ -25,8 +25,8 @@ export default function Backdrop({ theme, background, paused, reactive }: Props)
   if (background === "solid") return <div aria-hidden className="pointer-events-none fixed inset-0" style={{ background: "var(--bg-2)" }} />;
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" style={{ background: "linear-gradient(180deg,var(--bg-1) 0%,var(--bg-2) 55%,var(--bg-3) 100%)" }}>
-      {background === "gradient" ? (
-        <Blobs reactive={reactive} />
+      {background === "gradient" || background === "flow" ? (
+        <Blobs reactive={reactive} flow={background === "flow"} paused={paused} />
       ) : (
         <Suspense fallback={<Blobs reactive={false} />}>
           <AsciiBackground
@@ -50,7 +50,7 @@ export default function Backdrop({ theme, background, paused, reactive }: Props)
 const blob = (color: string) => `radial-gradient(circle, ${color} 0%, transparent 68%)`;
 
 /** Each blob sits in a wrapper that swells with one band; the inner blob keeps its slow drift. */
-function Blobs({ reactive }: { reactive: boolean }) {
+function Blobs({ reactive, flow = false, paused = false }: { reactive: boolean; flow?: boolean; paused?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = root.current;
@@ -65,7 +65,7 @@ function Blobs({ reactive }: { reactive: boolean }) {
   }, [reactive]);
 
   return (
-    <div ref={root} className={`absolute inset-0 ${reactive ? "blobs-live" : ""}`}>
+    <div ref={root} className={`absolute inset-0 ${reactive ? "blobs-live" : ""} ${flow ? "blobs-flow" : ""} ${flow && paused ? "blobs-paused" : ""}`}>
       <div className="blob-react -right-32 -top-24 h-[420px] w-[420px]" style={{ ["--band" as string]: "var(--bass, 0)" }}>
         <div className="blob inset-0 opacity-70" style={{ background: blob("var(--blob-1)") }} />
       </div>

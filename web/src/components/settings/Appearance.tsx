@@ -31,6 +31,9 @@ export default function Appearance() {
           <button aria-pressed={prefs.background === "gradient"} onClick={() => pick({ background: "gradient" })} className={chip(prefs.background === "gradient")}>
             Gradient
           </button>
+          <button aria-pressed={prefs.background === "flow"} onClick={() => pick({ background: "flow" })} className={chip(prefs.background === "flow")}>
+            Flowing gradient
+          </button>
           <button aria-pressed={prefs.background === "solid"} onClick={() => pick({ background: "solid" })} className={chip(prefs.background === "solid")}>
             Solid
           </button>
