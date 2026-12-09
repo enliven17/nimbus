@@ -10,6 +10,7 @@ import AppIcon from "../AppIcon";
 import { useDock } from "../home/Dock";
 import DockPicker from "../home/DockPicker";
 import Sheet from "../Sheet";
+import { findBot } from "../../lib/bots";
 import Appearance from "./Appearance";
 import Providers from "./Providers";
 import { Choice, Divider, Row, Section, SettingRow, Toggle } from "./ui";
@@ -24,6 +25,7 @@ interface Props {
   login: Login;
   conn: Connect;
   apps: App[] | null;
+  onPickBot: () => void;
 }
 
 const USAGE: { id: UsageView; label: string }[] = [
@@ -33,15 +35,21 @@ const USAGE: { id: UsageView; label: string }[] = [
   { id: "off", label: "Off" },
 ];
 
-export default function SettingsSheet({ open, onClose, onTerminal, state, step, login, conn, apps }: Props) {
+export default function SettingsSheet({ open, onClose, onTerminal, state, step, login, conn, apps, onPickBot }: Props) {
   const prefs = usePrefs();
   const { access } = useNotifications();
   const isDefault = open && native.isDefaultLauncher();
+  const bot = findBot(prefs.bot);
   const claude = state.providers?.find((p) => p.selected)?.id === "claude";
   return (
     <Sheet open={open} onClose={onClose} scrim label="Settings" header={<h2 className="px-5 pb-1 pt-3 text-[22px] tracking-[-0.02em]">Settings</h2>}>
       <div className="no-scrollbar overflow-y-auto px-4" style={{ paddingBottom: "calc(max(var(--sab), var(--ime)) + 20px)" }}>
         <Providers state={state} step={step} login={login} conn={conn} onTerminal={onTerminal} />
+        <Section title="Nimbus Bots">
+          <SettingRow label={bot?.name ?? APP_NAME} hint={bot ? bot.vibe : "Just your AI, no persona"}>
+            <button onClick={() => { native.haptic(); onPickBot(); }} className="h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-paper">Change</button>
+          </SettingRow>
+        </Section>
         <Section title="You">
           <SettingRow label="Your name" hint={`${APP_NAME} uses it to say hello`}>
             <input value={prefs.name} onChange={(e) => setPrefs({ name: e.target.value.slice(0, 40), nameAsked: true })} placeholder="Optional" aria-label="Your name"

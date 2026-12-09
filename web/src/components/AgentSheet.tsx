@@ -5,6 +5,9 @@ import { APP_NAME } from "../brand";
 import { native } from "../native";
 import { describe, type Run, type Step } from "../run";
 import Reply from "./chat/Reply";
+import BotAvatar from "./bots/BotAvatar";
+import { useMood } from "./bots/useMood";
+import type { Bot } from "../lib/bots";
 import Sheet from "./Sheet";
 
 interface Props {
@@ -13,10 +16,15 @@ interface Props {
   speaking: boolean;
   onClose: () => void;
   onNewChat: () => void;
+  /** Active Nimbus Bot, null for plain Nimbus. */
+  bot: Bot | null;
+  /** False while another layer covers the sheet, so the face holds still. */
+  live: boolean;
+  onPickBot: () => void;
 }
 
 /** The conversation: each prompt, the steps the AI took on the phone, and its reply. */
-export default function AgentSheet({ open, runs, speaking, onClose, onNewChat }: Props) {
+export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, live, onPickBot }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // Follows the reply as it grows, until the user scrolls up to read; scrolling back down re-attaches
@@ -47,12 +55,18 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat }:
     setStuck(true);
   };
 
+  const mood = useMood(runs[runs.length - 1]);
+
   const header = (
     <div className="flex items-center justify-between px-4 pb-2 pt-2">
       <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-surface/70" aria-label="Close">
         <ChevronDown className="h-5 w-5" />
       </button>
-      <h2 className="text-[15px] font-medium">{APP_NAME}</h2>
+      <button onClick={onPickBot} aria-label={`Talking to ${bot?.name ?? APP_NAME}. Change bot`} className="flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 active:bg-ink/5">
+        {bot && <BotAvatar bot={bot} mood={mood} size={9} live={open && live} />}
+        <h2 className="truncate text-[15px] font-medium">{bot?.name ?? APP_NAME}</h2>
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
+      </button>
       <div className="flex items-center gap-2">
         <AnimatePresence>
           {speaking && (
@@ -75,7 +89,11 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat }:
     <Sheet open={open} onClose={onClose} header={header} full z="z-30" label="Conversation">
       <div ref={scroller} onScroll={onScroll} className="no-scrollbar flex-1 overflow-y-auto overscroll-contain px-4">
         <div ref={content} className="mx-auto max-w-[720px]">
-        {runs.length === 0 && <p className="mt-16 text-center text-[15px] text-ink-soft">Ask below. Your AI can open apps, set alarms, plan your day and more.</p>}
+        {runs.length === 0 && (
+            <p className="mt-16 text-center text-[15px] text-ink-soft">
+              {bot ? `Say hi to ${bot.name}. ${bot.vibe}.` : "Ask below. Your AI can open apps, set alarms, plan your day and more."}
+            </p>
+          )}
           {runs.map((run, i) => (
             <RunView key={i} run={run} instant={i < settled} />
           ))}

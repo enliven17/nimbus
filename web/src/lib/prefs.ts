@@ -1,3 +1,4 @@
+import { findBot } from "./bots";
 /** User preferences kept in localStorage and shared through a tiny external store. */
 import { useSyncExternalStore } from "react";
 import { DEFAULT_THEME, THEME_CHOICES, type ThemeId } from "./theme";
@@ -29,6 +30,8 @@ export interface Prefs {
   name: string;
   /** The soft "what should we call you" prompt was answered or dismissed. */
   nameAsked: boolean;
+  /** Active Nimbus Bot id, or "default". */
+  bot: string;
 }
 
 export const WIDGET_IDS: WidgetId[] = ["notifications", "music", "usage", "clock", "battery", "ai", "terminal", "prompts"];
@@ -47,6 +50,7 @@ export const DEFAULT_PREFS: Prefs = {
   accessCardHiddenUntil: 0,
   name: "",
   nameAsked: false,
+  bot: "default",
 };
 
 const KEY = "orb.prefs";
@@ -74,6 +78,7 @@ export function loadPrefs(raw: string | null): Prefs {
     accessCardHiddenUntil: typeof data.accessCardHiddenUntil === "number" ? data.accessCardHiddenUntil : 0,
     name: typeof data.name === "string" ? data.name.slice(0, 40) : "",
     nameAsked: data.nameAsked === true,
+    bot: typeof data.bot === "string" && findBot(data.bot) ? data.bot : "default",
   };
 }
 

@@ -10,7 +10,7 @@ import { setPrefs, usePrefs } from "../../lib/prefs";
 export default function Headline({ ctx, seed }: { ctx: Omit<HeadlineContext, "name">; seed: number }) {
   const { name, nameAsked } = usePrefs();
   // Freeze the words for this visit so ticking clocks or battery do not reshuffle them mid-glance
-  const words = useMemo(() => headline({ ...ctx, name }, seed), [seed, name, ctx.running, ctx.cards, ctx.artist, ctx.provider]);
+  const words = useMemo(() => headline({ ...ctx, name }, seed), [seed, name, ctx.running, ctx.cards, ctx.artist, ctx.provider, ctx.botLines]);
   return (
     <div className="px-1">
       <m.h1 key={words.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}

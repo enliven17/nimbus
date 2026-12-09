@@ -1,3 +1,4 @@
+import { stripPersona } from "./lib/bots";
 /** Agent events from Kotlin -> the conversation the sheet renders. Pure, so it is unit tested. */
 
 export interface Step {
@@ -39,7 +40,7 @@ export function reduceRuns(runs: Run[], e: AgentEvent): Run[] {
     case "reset":
       return [];
     case "begin":
-      return [...runs, { prompt: e.prompt, steps: [], text: "", status: "working" }];
+      return [...runs, { prompt: stripPersona(e.prompt), steps: [], text: "", status: "working" }];
     case "tool":
       if (INTERNAL.has(e.name)) return runs;
       return updateLast(runs, (r) => ({

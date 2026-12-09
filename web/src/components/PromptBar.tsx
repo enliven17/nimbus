@@ -7,6 +7,9 @@ import { useVoice } from "../lib/useVoice";
 import { native, type App } from "../native";
 import AppIcon from "./AppIcon";
 import Orb from "./Orb";
+import BotAvatar from "./bots/BotAvatar";
+import type { Mood } from "../lib/avatar";
+import type { Bot } from "../lib/bots";
 
 export interface PromptBarHandle {
   focus: () => void;
@@ -19,12 +22,16 @@ interface Props {
   placeholder?: string;
   onSubmit: (text: string) => void;
   onStop: () => void;
+  /** A chosen Nimbus Bot shows its face here instead of the orb. */
+  bot?: Bot | null;
+  botMood?: Mood;
+  botLive?: boolean;
 }
 
 const pop = { initial: { scale: 0.6, opacity: 0 }, animate: { scale: 1, opacity: 1 }, exit: { scale: 0.6, opacity: 0 } };
 
 /** One input for everything: names an app to open it, anything else goes to the AI. Voice too. */
-const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, running, placeholder = "What do you want?", onSubmit, onStop }, ref) {
+const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, running, placeholder = "What do you want?", onSubmit, onStop, bot, botMood, botLive = false }, ref) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -80,7 +87,11 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
       <m.form animate={{ y: focused ? -4 : 0, scale: voice.listening ? 1.02 : 1 }} transition={spring}
         onSubmit={(e) => { e.preventDefault(); submit(); }}
         className="glass-strong pointer-events-auto flex h-[58px] items-center gap-2 rounded-full pl-2 pr-2 shadow-float">
-        <Orb ref={orb} size={38} busy={running || voice.listening} live />
+        {bot ? (
+          <div ref={orb} className="grid h-[38px] w-[46px] shrink-0 place-items-center"><BotAvatar bot={bot} mood={botMood} size={8} live={botLive} /></div>
+        ) : (
+          <Orb ref={orb} size={38} busy={running || voice.listening} live />
+        )}
         <input
           ref={input}
           value={text}

@@ -11,6 +11,8 @@ export interface HeadlineContext {
   running: boolean;
   /** Artist of what is playing right now, or "". */
   artist: string;
+  /** Lines in the active bot's voice, if a bot is chosen. */
+  botLines?: string[];
   battery: number;
   charging: boolean;
 }
@@ -74,6 +76,7 @@ export function pick<T>(list: T[], seed: number, salt = 0): T {
 
 function title(c: HeadlineContext, seed: number): string {
   if (c.running) return pick(WORKING, seed, 1);
+  if (c.botLines?.length && seed % 4 === 1) return pick(c.botLines, seed, 8);
   // A minority of the time, a nod to the AI in use
   if (c.provider && seed % 5 === 0) return pick(AI_FLAVOUR[c.provider] ?? AI_GENERIC, seed, 2);
   if (c.artist && seed % 3 !== 2) return pick(MUSIC(c.artist), seed, 3);
