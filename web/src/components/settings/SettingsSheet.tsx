@@ -13,7 +13,7 @@ import Sheet from "../Sheet";
 import { findBot } from "../../lib/bots";
 import Appearance from "./Appearance";
 import Providers from "./Providers";
-import { Choice, Divider, Row, Section, SettingRow } from "./ui";
+import { Choice, Divider, Row, Section, SettingRow, Toggle } from "./ui";
 import VoiceSection from "./VoiceSection";
 import MemorySection from "./MemorySection";
 import RoutinesSection from "./RoutinesSection";
@@ -53,6 +53,9 @@ export default function SettingsSheet({ open, onClose, onTerminal, state, step, 
           <SettingRow label={bot?.name ?? APP_NAME} hint={bot ? bot.vibe : "Just your AI, no persona"}>
             <button onClick={() => { native.haptic(); onPickBot(); }} className="h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-paper">Change</button>
           </SettingRow>
+        </Section>
+        <Section title="Sending">
+          <DontAsk />
         </Section>
         <Section title="You">
           <SettingRow label="Your name" hint={`${APP_NAME} uses it to say hello`}>
@@ -109,5 +112,15 @@ function DockSection({ apps }: { apps: App[] | null }) {
       </div>
       <DockPicker slot={slot} apps={apps} dock={dock} onClose={() => setSlot(null)} />
     </Section>
+  );
+}
+
+/** Off (default): Nimbus shows who, which number and the text before any message goes out. */
+function DontAsk() {
+  const [on, setOn] = useState(() => native.dontAsk());
+  return (
+    <SettingRow label="Don't ask before sending" hint={on ? "Messages go out right away" : "You confirm each message first"}>
+      <Toggle on={on} label="Don't ask before sending" onChange={(v) => { native.setDontAsk(v); setOn(v); }} />
+    </SettingRow>
   );
 }

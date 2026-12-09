@@ -151,6 +151,11 @@ class Screen(private val ctx: Context) {
         val node = if (id != null) nodes.getOrNull(id) ?: return "No node $id. Call screen again for fresh ids."
         else findText(s, text!!) ?: return "Nothing on screen matches \"$text\".\n\n${read()}"
         val label = label(node).ifEmpty { "it" }
+        if (Confirm.risky(label)) {
+            val app = node.packageName?.toString()?.let { appName(s, it) } ?: "this app"
+            val ok = Confirm.ask("Tap \"$label\"?", listOf("In" to app), button = "Tap")
+            if (ok != true) return Confirm.refusal(ok)
+        }
         return after(if (click(s, node)) "Tapped \"$label\"" else "Couldn't tap \"$label\"")
     }
 
@@ -245,4 +250,8 @@ class Screen(private val ctx: Context) {
     companion object {
         const val SETTLE_MS = 800L
     }
+
+    private fun appName(s: PhoneControl, pkg: String) = runCatching {
+        s.packageManager.getApplicationLabel(s.packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
 }

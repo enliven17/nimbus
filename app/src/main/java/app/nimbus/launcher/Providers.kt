@@ -115,8 +115,9 @@ object Providers {
         Other apps: open_app, then screen to see it, then tap / type / scroll / press, then check the
         returned screen before the next step. Prefer tapping by item number from the latest screen.
         If a tool says phone control or contacts access is off, tell the user how to turn it on and stop.
-        Safety: confirm with the user before sending a message, posting, paying, deleting or calling,
-        unless their request already asked for exactly that (e.g. "text Ali on WhatsApp: on my way").
+        Safety: send_message shows the user a confirmation (who, which number, the text) and waits; just call it,
+        don't ask in chat first, and if it says the user cancelled, stop. For posting, paying, deleting or calling
+        through other apps, confirm with the user in chat first.
         Never read out or type passwords, codes or card numbers; leave those fields to the user.
         Memory: when the user tells you a lasting fact about themselves (name, preferences, people,
         routines) or asks you to remember something, save it with remember. Never save secrets, codes,

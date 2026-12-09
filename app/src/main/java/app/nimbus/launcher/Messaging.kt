@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import org.json.JSONObject
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.telephony.PhoneNumberUtils
 import android.telephony.TelephonyManager
@@ -46,14 +47,19 @@ class Messaging(private val ctx: Context, private val screen: Screen) {
     }
 
     fun send(app: String, to: String, text: String): String {
+        var name = to.trim()
         val number = if (isNumber(to)) to else {
             val found = search(to) ?: return noContacts
             val exact = found.filter { it.name.equals(to.trim(), ignoreCase = true) }
             val pick = exact.singleOrNull() ?: found.singleOrNull()
                 ?: return if (found.isEmpty()) "No contact matches \"$to\". Ask the user for the number."
                 else "Several contacts match \"$to\": ${found.joinToString("; ") { it.name }}. Ask the user which one, then use the exact name or number."
+            name = pick.name
             pick.numbers.firstOrNull() ?: return "${pick.name} has no phone number."
         }
+        val via = app.trim().lowercase().let { if (it.startsWith("wh") || it == "wa") "WhatsApp" else if (it.startsWith("tel")) "Telegram" else "SMS" }
+        val ok = Confirm.ask("Send this message?", listOf("To" to name, "Number" to number, "App" to via), text, "Send")
+        if (ok != true) return Confirm.refusal(ok)
         return when (app.trim().lowercase()) {
             "whatsapp", "wa", "whatsapp business" -> whatsapp(number, text)
             "sms", "text", "messages", "message" -> {

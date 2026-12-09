@@ -161,4 +161,13 @@ class ParsersTest {
         assertTrue(!Notifs.looksInternal("Ali"))
         assertTrue(!Notifs.looksInternal("New message from Activity club"))
     }
+
+    @Test fun riskyButtons() {
+        listOf("Send", "Gönder", "Post", "Paylaş", "Pay now", "Satın al", "Sil", "Delete chat", "Onayla", "Place order").forEach {
+            assertTrue(it, Confirm.risky(it))
+        }
+        listOf("Search", "Settings", "Ali", "Chats", "Sending tips for better photos you should read today").forEach {
+            assertTrue(it, !Confirm.risky(it))
+        }
+    }
 }

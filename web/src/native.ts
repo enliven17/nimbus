@@ -217,6 +217,9 @@ interface Bridge {
   media(): string;
   mediaRefresh(): void;
   mediaAccess(): void;
+  confirmAnswer?(id: string, ok: boolean): void;
+  dontAsk?(): boolean;
+  setDontAsk?(on: boolean): void;
   mediaControl(action: string): boolean;
   mediaSeek(ms: number): void;
   ask(prompt: string, fresh: boolean): void;
@@ -317,6 +320,9 @@ export const native = {
   media: () => parse<Media>(bridge.media()),
   mediaRefresh: () => bridge.mediaRefresh(),
   mediaAccess: () => bridge.mediaAccess(),
+  confirmAnswer: (id: string, ok: boolean) => bridge.confirmAnswer?.(id, ok),
+  dontAsk: () => bridge.dontAsk?.() ?? false,
+  setDontAsk: (on: boolean) => bridge.setDontAsk?.(on),
   mediaControl: (action: MediaAction) => bridge.mediaControl(action),
   mediaSeek: (ms: number) => bridge.mediaSeek(ms),
   ask: (prompt: string, fresh: boolean) => bridge.ask(prompt, fresh),

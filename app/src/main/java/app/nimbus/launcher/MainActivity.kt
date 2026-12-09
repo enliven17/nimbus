@@ -100,6 +100,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Confirm.foreground = true
         web.removeCallbacks(idleTrim)
         web.onResume()
         web.resumeTimers()
@@ -116,6 +117,7 @@ class MainActivity : Activity() {
 
     // The page stops its animation loops while we are behind another app
     override fun onPause() {
+        Confirm.foreground = false
         send("pause", "{}")
         closeKeyboard()
         Hub.audio.stop()

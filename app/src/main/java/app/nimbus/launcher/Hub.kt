@@ -41,6 +41,7 @@ object Hub {
         media = Media(ctx, ::emit)
         audio = Audio(ctx, ::emit) { wake.stopNow(); wake.update() }
         Notifs.init(ctx) { emit("notifications", it) }
+        Confirm.init(prefs, ::emit)
         usage = Usage({ ClaudeProvider.token(prefs) }, ::emit)
         voice = Voice(ctx, ::emit) { wake.stopNow(); wake.update() }
         wake = Wake(ctx, prefs, ::emit, micBusy = { voice.active || audio.running }) { assist(ctx) }

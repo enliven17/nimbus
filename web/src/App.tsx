@@ -6,6 +6,7 @@ import Home from "./components/Home";
 import PromptBar, { type PromptBarHandle } from "./components/PromptBar";
 import Splash from "./components/Splash";
 import Toaster from "./components/Toaster";
+import ConfirmCard from "./components/ConfirmCard";
 import type { TermCommand, TermSignIn } from "./components/terminal/TerminalSheet";
 import { AgentSheet, preload, SettingsSheet, Setup, TerminalSheet } from "./lazy";
 import { usePaused, usePowerSave } from "./lib/lifecycle";
@@ -232,6 +233,7 @@ export default function App() {
         <Suspense fallback={null}>
           {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={target} signIn={signIn} command={termCommand} />}
         </Suspense>
+        <ConfirmCard />
         <Toaster />
         <AnimatePresence>{splash && <Splash />}</AnimatePresence>
       </div>

@@ -107,6 +107,9 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     }
     /** Battery saver on: the page drops to still backgrounds and no orb animation. */
     @JavascriptInterface fun powerSave() = activity.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
+    @JavascriptInterface fun confirmAnswer(id: String, ok: Boolean) = Confirm.answer(id, ok)
+    @JavascriptInterface fun dontAsk() = Confirm.dontAsk
+    @JavascriptInterface fun setDontAsk(on: Boolean) { Confirm.dontAsk = on }
     @JavascriptInterface fun usage(force: Boolean) = Hub.usage.refresh(force)
     @JavascriptInterface fun media() = Hub.media.state().toString()
     @JavascriptInterface fun mediaRefresh() = Hub.media.refresh().let { }

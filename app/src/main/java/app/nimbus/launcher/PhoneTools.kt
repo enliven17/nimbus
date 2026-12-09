@@ -82,8 +82,19 @@ class PhoneTools(
                 found.firstOrNull { it.name.equals(to, true) }?.numbers?.firstOrNull() ?: found.singleOrNull()?.numbers?.firstOrNull()
                     ?: return@Tool if (found.isEmpty()) "No contact matches \"$to\"" else "Several match: ${found.joinToString("; ") { it.name }}. Ask which one."
             } ?: return@Tool messaging.searchText(to)
+            val ok = Confirm.ask("Call this number?", listOf("To" to to, "Number" to number), button = "Call")
+            if (ok != true) return@Tool Confirm.refusal(ok)
             start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
             "Dialer opened for $number. The user presses call."
+        },
+        Tool(
+            "ask_user",
+            "Ask the user to approve something before you do it (posting, paying, deleting, booking, changing settings...). " +
+                "Shows a card with Yes/No and waits. send_message, call and taps on buttons like Send or Pay already ask by themselves.",
+            schema(req("question", "Short question, e.g. Post this photo to Instagram?"), opt("details", "What exactly will happen")),
+        ) { a ->
+            val ok = Confirm.ask(a.getString("question"), text = a.optString("details").ifBlank { null })
+            when (ok) { true -> "The user said yes."; false -> "The user said no. Don't do it."; null -> "No answer. Don't do it." }
         },
         Tool(
             "send_message",
