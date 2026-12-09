@@ -23,6 +23,10 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Phones stay upright like any home screen; tablets turn with the device
+        requestedOrientation = if (resources.configuration.smallestScreenWidthDp >= 600)
+            android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         Hub.init(this)
         window.setDecorFitsSystemWindows(false)
 
