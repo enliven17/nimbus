@@ -4,7 +4,8 @@ import { usePress } from "../../lib/usePress";
 import { native, type App } from "../../native";
 import AppIcon from "../AppIcon";
 
-const cell = "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1.5 active:bg-ink/5";
+// cells stretch to fill their grid row; content stays centred so spare height becomes even spacing
+const cell = "flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl py-1 active:bg-ink/5";
 
 export function AppTile({ app, size, onLaunch, onMenu }: { app: App; size: number; onLaunch: (a: App) => void; onMenu: (a: App) => void }) {
   const press = usePress({ onTap: () => onLaunch(app), onLong: () => { native.haptic("long"); onMenu(app); } });

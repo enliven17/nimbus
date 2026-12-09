@@ -2,7 +2,7 @@ import { CREATURES } from "../../ascii";
 import { setPrefs, usePrefs } from "../../lib/prefs";
 import { albumTheme, resolveTheme, THEME_CHOICES } from "../../lib/theme";
 import { native } from "../../native";
-import { Section, SettingRow, Toggle } from "./ui";
+import { Choice, Section, SettingRow, Toggle } from "./ui";
 
 const chip = (on: boolean) => `h-10 rounded-full px-4 text-[14px] ${on ? "bg-ink text-paper" : "bg-ink/5"}`;
 
@@ -48,6 +48,8 @@ export default function Appearance() {
         <SettingRow label="Move with music" hint="The background pulses to what's playing. Sound is analysed on the phone only, never recorded or sent anywhere. Android asks for microphone access the first time.">
           <Toggle on={prefs.moveWithMusic} label="Move with music" onChange={(moveWithMusic) => setPrefs({ moveWithMusic })} />
         </SettingRow>
+        <p className="px-4 pt-2 text-[15px]">Icon size</p>
+        <Choice label="Icon size" value={prefs.iconSize} options={[{ id: "small", label: "Small" }, { id: "medium", label: "Medium" }, { id: "large", label: "Large" }]} onChange={(iconSize) => setPrefs({ iconSize })} />
         <SettingRow label="Themed dock icons" hint="Dock icons in your theme colours, for apps that support it">
           <Toggle on={prefs.themedIcons} label="Themed dock icons" onChange={(themedIcons) => setPrefs({ themedIcons })} />
         </SettingRow>

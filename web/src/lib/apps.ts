@@ -1,6 +1,6 @@
 /** Pure helpers for the app pages: usage order, the user's folders, paging and dock defaults. */
 import type { App } from "../native";
-import type { UserFolder } from "./prefs";
+import type { IconSize, UserFolder } from "./prefs";
 
 export interface Folder {
   kind: "folder";
@@ -45,6 +45,29 @@ export const ungroupFolder = (folders: UserFolder[], id: string): UserFolder[] =
 
 export const removeFromFolders = (folders: UserFolder[], pkg: string): UserFolder[] =>
   folders.map((f) => ({ ...f, apps: f.apps.filter((p) => p !== pkg) })).filter((f) => f.apps.length > 0);
+
+/** Target cell width per icon size: Large gives 4 columns on a typical phone, Medium 5, Small 6. */
+const CELL: Record<IconSize, number> = { small: 54, medium: 64, large: 80 };
+const ICON_MAX: Record<IconSize, number> = { small: 48, medium: 56, large: 66 };
+/** Label line plus the gaps around icon and label. */
+const CELL_EXTRA = 40;
+
+/** Columns, rows and icon size that fill a page of `w` x `h` CSS px; rows then stretch to share any spare height. */
+export function gridFor(w: number, h: number, size: IconSize) {
+  const cols = Math.min(8, Math.max(3, Math.floor(w / CELL[size])));
+  const icon = Math.round(Math.min(ICON_MAX[size], (w / cols) * 0.66));
+  const rows = Math.min(8, Math.max(3, Math.floor(h / (icon + CELL_EXTRA))));
+  return { cols, rows, icon };
+}
+
+/** Dock icon per size, so the five slots still fit a 320px screen at Large. */
+export const DOCK_ICON: Record<IconSize, number> = { small: 40, medium: 46, large: 52 };
+
+/** Where the page indicator sits, 0..1, from a scroll position (negative in right to left layouts). */
+export function pageFraction(scrollLeft: number, scrollWidth: number, clientWidth: number) {
+  const max = scrollWidth - clientWidth;
+  return max > 0 ? Math.min(1, Math.abs(scrollLeft) / max) : 0;
+}
 
 export function paginate<T>(items: T[], perPage: number): T[][] {
   const size = Math.max(1, perPage);

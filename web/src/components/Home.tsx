@@ -107,8 +107,8 @@ export default function Home(p: Props) {
         </m.section>
       </div>
 
-      {/* room for the prompt bar */}
-      <div className="shrink-0" style={{ height: "calc(76px + var(--sab))" }} />
+      {/* room for the prompt bar (70px tall with its padding) plus a gap equal to the side margin */}
+      <div className="shrink-0" style={{ height: "calc(70px + var(--sab) + clamp(12px, 4vw, 32px))" }} />
 
       <Sheet open={pinned} onClose={() => setPinned(false)} scrim label="Pinned" header={<h2 className="px-5 pb-2 pt-3 text-[20px] tracking-[-0.02em]">Pinned</h2>}>
         <div className="no-scrollbar grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2 overflow-y-auto px-4" style={{ paddingBottom: "calc(var(--sab) + 20px)" }}>

@@ -17,6 +17,8 @@ let pendingLogin: string | null = null;
 let audioTimer = 0;
 let notifs: PhoneNotification[] = sampleNotifications();
 
+const manyApps = (n: number) => [...sampleApps, ...Array.from({ length: Math.max(0, n - sampleApps.length) }, (_, i) => ({ label: `App ${i + 1}`, pkg: `com.example.extra${i}` }))];
+
 const fullState = (): OrbState => ({ ...state, provider: providers.find((p) => p.selected)?.id ?? null, providers });
 
 function setState(next: Partial<OrbState>) {
@@ -52,7 +54,8 @@ let termLine = "";
 export const mockBridge = {
   state: () => JSON.stringify(fullState()),
   insets: () => JSON.stringify({ top: 28, bottom: 16 }),
-  apps: () => JSON.stringify(sampleApps),
+  // ?apps=40 pads the list to test paging
+  apps: () => JSON.stringify(manyApps(Number(params.get("apps")) || 0)),
   launch: () => true,
   appInfo: () => {},
   openUrl: (url: string) => window.open(url, "_blank"),

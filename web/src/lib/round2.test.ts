@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { App } from "../native";
-import { addToDock, addToFolder, buildTiles, defaultDock, paginate, removeFromFolders, renameFolder, setDockSlot, ungroupFolder } from "./apps";
+import { addToDock, addToFolder, buildTiles, defaultDock, gridFor, pageFraction, paginate, removeFromFolders, renameFolder, setDockSlot, ungroupFolder } from "./apps";
 import { classifySwipe } from "./gesture";
 import { headline, partOfDay, type HeadlineContext } from "./headlines";
 import { parseMarkdown } from "./markdown";
@@ -141,5 +141,33 @@ describe("pure helpers", () => {
     expect(loadPrefs(JSON.stringify({ themedIcons: false, prefsVersion: 3 })).themedIcons).toBe(false);
     expect(loadPrefs(JSON.stringify({ folders: [{ id: "a", name: "W", apps: [] }, { id: "b", name: "X", apps: ["p"] }, 3] })).folders).toEqual([{ id: "b", name: "X", apps: ["p"] }]);
     expect(p.dock.every((d) => typeof d === "string")).toBe(true);
+  });
+});
+
+describe("apps grid", () => {
+  it("fills a phone page and re-flows by icon size", () => {
+    const large = gridFor(360, 660, "large");
+    const medium = gridFor(360, 660, "medium");
+    const small = gridFor(360, 660, "small");
+    expect(large.cols).toBe(4);
+    expect(medium.cols).toBe(5);
+    expect(small.cols).toBe(6);
+    expect(large.icon).toBeGreaterThan(medium.icon);
+    expect(medium.icon).toBeGreaterThan(small.icon);
+    // rows use the height: no band left over that could hold another row
+    for (const g of [large, medium, small]) expect(660 - g.rows * (g.icon + 40)).toBeLessThan(g.icon + 40);
+    expect(gridFor(320, 420, "large").rows).toBeGreaterThanOrEqual(3);
+  });
+  it("tracks the page from the scroll position in either sign", () => {
+    expect(pageFraction(0, 1200, 400)).toBe(0);
+    expect(pageFraction(-400, 1200, 400)).toBe(0.5);
+    expect(pageFraction(-800, 1200, 400)).toBe(1);
+    expect(pageFraction(800, 1200, 400)).toBe(1);
+    expect(pageFraction(0, 400, 400)).toBe(0);
+  });
+  it("keeps the icon size setting", () => {
+    expect(loadPrefs(null).iconSize).toBe("large");
+    expect(loadPrefs(JSON.stringify({ iconSize: "small" })).iconSize).toBe("small");
+    expect(loadPrefs(JSON.stringify({ iconSize: "huge" })).iconSize).toBe("large");
   });
 });

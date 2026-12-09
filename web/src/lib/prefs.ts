@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_THEME, THEME_CHOICES, type ThemeId } from "./theme";
 
 export type WidgetId = "notifications" | "music" | "usage" | "clock" | "battery" | "ai" | "terminal";
+export type IconSize = "small" | "medium" | "large";
 export type UsageView = "both" | "session" | "week" | "off";
 
 export interface WidgetPref {
@@ -26,6 +27,8 @@ export interface Prefs {
   usage: UsageView;
   moveWithMusic: boolean;
   themedIcons: boolean;
+  /** App icon size in the Apps screen and the dock. */
+  iconSize: IconSize;
   /** Package names in the dock, in order. Empty means "pick defaults". */
   dock: string[];
   /** Folders the user made in the apps screen. */
@@ -57,6 +60,7 @@ export const DEFAULT_PREFS: Prefs = {
   usage: "both",
   moveWithMusic: true,
   themedIcons: true,
+  iconSize: "large",
   dock: [],
   folders: [],
   prefsVersion: PREFS_VERSION,
@@ -88,6 +92,7 @@ export function loadPrefs(raw: string | null): Prefs {
     moveWithMusic: data.moveWithMusic !== false,
     // v3: the setting now means "themed dock icons" and is on by default, so older saves start with it on once
     themedIcons: (data.prefsVersion ?? 1) >= 3 ? data.themedIcons !== false : true,
+    iconSize: (["small", "medium", "large"] as const).find((s) => s === data.iconSize) ?? "large",
     dock: Array.isArray(data.dock) ? data.dock.filter((p): p is string => typeof p === "string").slice(0, 5) : [],
     folders: normalizeFolders(data.folders),
     prefsVersion: PREFS_VERSION,

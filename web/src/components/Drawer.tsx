@@ -30,8 +30,9 @@ export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
   const { folders } = usePrefs();
   const search = useSearchGuard(open);
   const dock = useDock(apps);
-  const area = useRef<HTMLDivElement>(null);
-  const grid = useGrid(area);
+  const [area, measured] = useGrid();
+  // first frame before the area is measured
+  const grid = measured ?? { cols: 4, rows: 5, icon: 56 };
   const firstPage = useRef(true);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -95,7 +96,7 @@ export default function Drawer({ open, apps, onClose, onTerminal }: Props) {
             <div ref={area} className="mx-auto mt-4 min-h-0 w-full max-w-[960px] flex-1">
               {apps === null ? (
                 <Skeleton />
-              ) : query ? (
+              ) : !measured ? null : query ? (
                 found.length ? (
                   <div className="no-scrollbar grid h-full content-start gap-y-2 overflow-y-auto px-3" style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}>
                     {found.map((a) => <AppTile key={a.pkg} app={a} size={grid.icon} onLaunch={launch} onMenu={setMenu} />)}
