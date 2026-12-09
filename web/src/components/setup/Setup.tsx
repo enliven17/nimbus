@@ -8,7 +8,6 @@ import type { Connect } from "../../lib/useConnect";
 import { native, type InstallStep, type OrbState } from "../../native";
 import type { Login } from "../../useOrb";
 import Orb from "../Orb";
-import ProviderLogo from "../ProviderLogo";
 import ChooseAI from "./ChooseAI";
 import LoginPanel from "./LoginPanel";
 
@@ -113,7 +112,7 @@ function StepList({ current, busy, step }: { current: number; busy: boolean; ste
         return (
           <div key={s.key} className={`flex items-center gap-3 rounded-[20px] px-3 py-3 ${active ? "bg-surface/80" : ""}`}>
             <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${done ? "bg-accent text-white" : active ? "bg-ink text-paper" : "bg-surface/70 text-ink-faint"}`}>
-              {done ? <Check className="h-4 w-4" strokeWidth={2.4} /> : active && busy ? <Loader2 className="h-4 w-4 animate-spin" /> : s.key === "ai" ? <ProviderLogo id="claude" name="Claude" size={32} /> : <span className="text-[13px]">{i + 1}</span>}
+              {done ? <Check className="h-4 w-4" strokeWidth={2.4} /> : active && busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <span className="text-[13px]">{i + 1}</span>}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-medium">{s.label}</p>

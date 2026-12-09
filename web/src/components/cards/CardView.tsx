@@ -58,7 +58,7 @@ const CardView = forwardRef<HTMLElement, { card: Card; now: number; index: numbe
         <Body kind={kind} card={card} now={now} />
       </div>
       <m.button whileTap={{ scale: 0.88 }} onClick={done} aria-label={`Done with ${card.title}`}
-        className="absolute bottom-3 right-3 z-10 grid h-10 w-10 place-items-center rounded-full bg-accent text-white shadow-[0_8px_18px_-8px_rgb(var(--accent-deep)/0.9)]">
+        className="absolute bottom-3 right-3 z-10 grid h-10 w-10 place-items-center rounded-full bg-accent text-white">
         <Check className="h-[18px] w-[18px]" strokeWidth={2.2} />
       </m.button>
     </m.article>

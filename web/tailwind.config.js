@@ -16,8 +16,8 @@ export default {
         mono: ['"Roboto Mono"', "ui-monospace", "monospace"],
       },
       boxShadow: {
-        card: "0 1px 0 rgb(255 255 255 / var(--hl, 0.9)) inset, 0 12px 32px -18px rgb(var(--shadow) / 0.35)",
-        float: "0 1px 0 rgb(255 255 255 / var(--hl, 0.9)) inset, 0 18px 40px -16px rgb(var(--shadow) / 0.4)",
+        card: "none",
+        float: "none",
       },
       borderRadius: { "4xl": "28px" },
     },

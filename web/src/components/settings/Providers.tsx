@@ -1,6 +1,5 @@
 import { Loader2 } from "lucide-react";
 import { sortProviders } from "../../lib/pure";
-import ProviderLogo from "../ProviderLogo";
 import type { Connect } from "../../lib/useConnect";
 import { native, type InstallStep, type OrbState, type Provider } from "../../native";
 import type { Login } from "../../useOrb";
@@ -44,7 +43,6 @@ export default function Providers({ state, step, login, conn, onTerminal }: Prop
           <div key={p.id}>
             {i > 0 && <Divider />}
             <div className="flex items-center gap-3 py-2.5 pl-4 pr-2.5">
-              <ProviderLogo id={p.id} name={p.name} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px]">{p.name}</span>
                 <span className={`block truncate text-[12px] ${p.selected && p.connected ? "text-accent-deep" : "text-ink-soft"}`}>{status(p, busy, step)}</span>

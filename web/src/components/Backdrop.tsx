@@ -24,8 +24,8 @@ export default function Backdrop({ theme, background, paused }: Props) {
             dust={hexToRgb(theme.inkFaint)}
             dark={theme.dark}
             paused={paused}
-            anchorY={0.4}
-            size={0.26}
+            anchorY={0.29}
+            size={0.21}
             className="absolute inset-0 h-full w-full opacity-60"
           />
         </Suspense>

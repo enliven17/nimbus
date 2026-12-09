@@ -49,18 +49,13 @@ body {
 
 input, textarea { -webkit-user-select: text; user-select: text; }
 
+/* Flat surfaces: a tonal tint for containers, solid paper for sheets. No blur, borders or glow. */
 .glass {
-  background: rgb(var(--glass) / var(--glass-a));
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
-  border: 1px solid var(--glass-border);
+  background: rgb(var(--ink) / 0.05);
 }
 
 .glass-strong {
-  background: var(--glass-strong-bg);
-  -webkit-backdrop-filter: blur(30px) saturate(1.5);
-  backdrop-filter: blur(30px) saturate(1.5);
-  border: 1px solid var(--glass-border);
+  background: var(--bg-1);
 }
 
 .no-scrollbar { scrollbar-width: none; }
