@@ -13,7 +13,12 @@ import { useMedia } from "./lib/live";
 import { useHomeSeed, useMusicReactive } from "./lib/useAppEffects";
 import { useActiveTheme, useThemeTransition } from "./lib/activeTheme";
 import { spring } from "./lib/motion";
-import { usePrefs } from "./lib/prefs";
+import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
+import { findBot, withPersona } from "./lib/bots";
+import { toast } from "./lib/toast";
+import { APP_NAME } from "./brand";
+import BotPicker from "./components/bots/BotPicker";
+import { useMood } from "./components/bots/useMood";
 import { needsSetup } from "./lib/pure";
 import { albumTheme, resolveTheme } from "./lib/theme";
 import { useConnect } from "./lib/useConnect";
@@ -74,6 +79,8 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [settings, setSettings] = useState(false);
   const [terminal, setTerminal] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const bot = findBot(prefs.bot);
   const bar = useRef<PromptBarHandle>(null);
 
   const openTerminal = useCallback(() => {
@@ -100,18 +107,20 @@ export default function App() {
   }, []);
 
   // Back closes the top layer; Home closes everything
-  const layers = useRef({ sheet, drawer, settings, terminal });
-  layers.current = { sheet, drawer, settings, terminal };
+  const layers = useRef({ sheet, drawer, settings, terminal, picker });
+  layers.current = { sheet, drawer, settings, terminal, picker };
   useEffect(() => {
     const offBack = on("back", () => {
       const l = layers.current;
-      if (l.terminal) setTerminal(false);
+      if (l.picker) setPicker(false);
+      else if (l.terminal) setTerminal(false);
       else if (l.settings) setSettings(false);
       else if (l.drawer) setDrawer(false);
       else if (l.sheet) setSheet(false);
       else bar.current?.blur();
     });
     const offHome = on("home", () => {
+      setPicker(false);
       setTerminal(false);
       setSettings(false);
       setDrawer(false);
@@ -127,12 +136,24 @@ export default function App() {
   const interactive = !!state.providers?.find((p) => p.selected)?.interactive;
   const ask = useCallback((text: string) => {
     native.stopSpeaking();
-    native.ask(text, false);
+    native.ask(withPersona(text, bot), false);
     if (!interactive) setSheet(true);
-  }, [interactive]);
+  }, [interactive, bot]);
+
+  // A new bot gets a fresh session, so personas never blend
+  const chooseBot = useCallback((id: string) => {
+    setPicker(false);
+    if (id === getPrefs().bot) return;
+    native.haptic("confirm");
+    setPrefs({ bot: id });
+    native.newChat();
+    reset();
+    toast(`New chat with ${findBot(id)?.name ?? APP_NAME}`);
+  }, [reset]);
 
   const setup = needsSetup(state);
-  const covered = sheet || drawer || settings || terminal;
+  const covered = sheet || drawer || settings || terminal || picker;
+  const mood = useMood(runs[runs.length - 1]);
   const lastRun = runs[runs.length - 1];
   const steps = lastRun?.steps.length ?? 0;
   const failed = lastRun?.status === "error";
@@ -143,6 +164,7 @@ export default function App() {
   const mountAgent = useLatch(sheet);
   const mountSettings = useLatch(settings);
   const mountTerminal = useLatch(terminal);
+  const mountPicker = useLatch(picker);
 
   return (
     <LazyMotion features={loadFeatures} strict>
@@ -156,25 +178,28 @@ export default function App() {
         ) : (
           <>
             <Home cards={cards} apps={apps} running={running} failed={failed} steps={steps} claude={selected?.id === "claude"} seed={seed}
-              headline={{ provider: selected?.id ?? "", artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
-              onApps={() => setDrawer(true)} onTerminal={openTerminal} onFocusPrompt={() => bar.current?.focus()}
+              headline={{ provider: selected?.id ?? "", botLines: bot?.lines, artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
+              onApps={() => { (document.activeElement as HTMLElement | null)?.blur(); setDrawer(true); }} onTerminal={openTerminal} onFocusPrompt={() => bar.current?.focus()}
               onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} onAsk={ask} />
             <Suspense fallback={null}>
               {mountAgent && (
                 <AgentSheet open={sheet} runs={runs} speaking={speaking} onClose={() => setSheet(false)}
+                  bot={bot} live={!settings && !terminal && !picker} onPickBot={() => setPicker(true)}
                   onNewChat={() => { native.newChat(); reset(); native.haptic(); }} />
               )}
             </Suspense>
-            <PromptBar ref={bar} apps={apps} running={running} placeholder={sheet ? "Ask a follow up" : undefined} onSubmit={ask} onStop={() => native.cancel()} />
+            <PromptBar ref={bar} apps={apps} running={running} placeholder={sheet ? "Ask a follow up" : undefined} onSubmit={ask} onStop={() => native.cancel()}
+              bot={bot} botMood={mood} botLive={!covered} />
             <Drawer open={drawer} apps={apps} onClose={closeDrawer} onTerminal={openTerminal} />
             <Suspense fallback={null}>
               {mountSettings && (
                 <SettingsSheet open={settings} onClose={() => setSettings(false)} onTerminal={openTerminal}
-                  state={state} step={step} login={login} conn={conn} apps={apps} />
+                  state={state} step={step} login={login} conn={conn} apps={apps} onPickBot={() => setPicker(true)} />
               )}
             </Suspense>
           </>
         )}
+        {mountPicker && <BotPicker open={picker} onClose={() => setPicker(false)} onChoose={chooseBot} />}
         <Suspense fallback={null}>
           {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={target} signIn={signIn} command={termCommand} />}
         </Suspense>
