@@ -79,22 +79,32 @@ class MainActivity : Activity() {
         web.post { web.evaluateJavascript(js, null) }
     }
 
+    private var battery: android.content.BroadcastReceiver? = null
+
     override fun onResume() {
         super.onResume()
         Hub.sink = ::send
         send("resume", "{}")
         Hub.media.refresh()
+        if (battery == null) battery = Battery.watch(this) { send("battery", it.toString()) }
     }
 
     // The page stops its animation loops while we are behind another app
     override fun onPause() {
         send("pause", "{}")
+        Hub.audio.stop()
+        battery?.let { unregisterReceiver(it) }
+        battery = null
         super.onPause()
     }
 
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
+        if (requestCode == Bridge.REQ_AUDIO) {
+            if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.audio.start()
+            return
+        }
         if (requestCode != Bridge.REQ_MIC) return
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) Hub.voice.listen(null)
         else send("voice", """{"type":"error","text":"Microphone permission needed"}""")

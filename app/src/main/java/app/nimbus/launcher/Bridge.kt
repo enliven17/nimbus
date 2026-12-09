@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.BatteryManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
@@ -71,6 +70,18 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     @JavascriptInterface fun speak(text: String) = Hub.voice.speak(text)
     @JavascriptInterface fun stopSpeaking() = Hub.voice.stopSpeaking()
 
+    @JavascriptInterface fun notificationAccess() = Hub.media.hasAccess
+    @JavascriptInterface fun notifications() = Notifs.list().toString()
+    @JavascriptInterface fun openNotification(key: String) = Notifs.open(key)
+    @JavascriptInterface fun dismissNotification(key: String) = Notifs.dismiss(key)
+    /** Starts the music-reactive feed; asks for the microphone permission first if needed. */
+    @JavascriptInterface fun audioStart(): Boolean {
+        if (Hub.audio.allowed) return Hub.audio.start()
+        activity.runOnUiThread { activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_AUDIO) }
+        return false
+    }
+    @JavascriptInterface fun audioStop() = Hub.audio.stop()
+    @JavascriptInterface fun usage(force: Boolean) = Hub.usage.refresh(force)
     @JavascriptInterface fun media() = Hub.media.state().toString()
     @JavascriptInterface fun mediaRefresh() = Hub.media.refresh().let { }
     @JavascriptInterface fun mediaAccess() = Hub.media.requestAccess()
@@ -84,12 +95,7 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
     @JavascriptInterface fun cards() = Hub.cards.all().toString()
     @JavascriptInterface fun removeCard(id: String) = Hub.cards.remove(id)
 
-    @JavascriptInterface fun battery(): String {
-        val bm = activity.getSystemService(BatteryManager::class.java)
-        return JSONObject()
-            .put("level", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
-            .put("charging", bm.isCharging).toString()
-    }
+    @JavascriptInterface fun battery() = Battery.read(activity).toString()
 
     @JavascriptInterface fun isDefaultLauncher(): Boolean =
         activity.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
@@ -119,5 +125,6 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
 
     companion object {
         const val REQ_MIC = 7
+        const val REQ_AUDIO = 8
     }
 }

@@ -106,4 +106,19 @@ class ParsersTest {
         assertEquals("plain\n", GenericParser.parse("\u001B[1mplain\u001B[0m")[0].getString("text"))
         assertEquals("start", GenericParser.parse("""{"type":"system","subtype":"init","session_id":"x"}""")[0].getString("type"))
     }
+
+    @Test fun usageWindows() {
+        val u = Usage.parse("""{"five_hour":{"utilization":42.0,"resets_at":"2026-12-09T20:00:00Z"},"seven_day":{"utilization":7.5,"resets_at":"2026-12-14T00:00:00Z"},"seven_day_opus":null}""")
+        assertEquals(42.0, u.getJSONObject("session").getDouble("percent"), 0.001)
+        assertEquals("2026-12-14T00:00:00Z", u.getJSONObject("week").getString("resetsAt"))
+        assertEquals(JSONObject.NULL, Usage.parse("{}").get("week"))
+    }
+
+    @Test fun audioBands() {
+        val silent = Audio.bands(ByteArray(256))
+        assertEquals(0f, silent[0], 0.0001f)
+        val loudBass = ByteArray(256).also { for (k in 1..3) { it[2 * k] = 100; it[2 * k + 1] = 100 } }
+        val b = Audio.bands(loudBass)
+        assertTrue(b[0] > 0.5f && b[2] < 0.05f)
+    }
 }

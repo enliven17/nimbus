@@ -15,6 +15,8 @@ object Hub {
     lateinit var terminal: Terminal
     lateinit var voice: Voice
     lateinit var media: Media
+    lateinit var usage: Usage
+    lateinit var audio: Audio
     private lateinit var tools: PhoneTools
     private lateinit var mcp: PhoneMcp
 
@@ -33,6 +35,9 @@ object Hub {
         apps = Apps(ctx)
         cards = Cards(prefs) { emit("cards", it) }
         media = Media(ctx, ::emit)
+        audio = Audio(ctx, ::emit)
+        Notifs.init(ctx) { emit("notifications", it) }
+        usage = Usage({ ClaudeProvider.token(prefs) }, ::emit)
         voice = Voice(ctx, ::emit)
         terminal = Terminal(linux, ::emit)
         tools = PhoneTools(ctx, apps, cards) { media }

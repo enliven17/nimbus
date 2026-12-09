@@ -16,9 +16,16 @@ import android.util.Base64
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
-/** Exists only so the user can grant notification access, which is what lets us see other apps' media sessions. */
+/** Notification access: lets us see other apps' media sessions and list notifications on the home screen. */
 class MediaListener : NotificationListenerService() {
-    override fun onListenerConnected() { Hub.media.refresh() }
+    override fun onListenerConnected() {
+        Notifs.service = this
+        Hub.media.refresh()
+        Notifs.changed()
+    }
+    override fun onListenerDisconnected() { Notifs.service = null }
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) = Notifs.changed()
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) = Notifs.changed()
 }
 
 /** The phone's current media session (Spotify, YouTube Music, podcasts...) for the player widget and the agent. */
@@ -30,6 +37,7 @@ class Media(private val ctx: Context, private val emit: (String, JSONObject) -> 
     private var listening = false
     private var artKey: String? = null
     private var artData: String? = null
+    private var artColors: org.json.JSONArray? = null
 
     val hasAccess: Boolean
         get() = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
@@ -64,6 +72,7 @@ class Media(private val ctx: Context, private val emit: (String, JSONObject) -> 
             .put("speed", pb?.playbackSpeed?.toDouble() ?: 0.0)
             .put("playing", pb?.state == PlaybackState.STATE_PLAYING)
             .put("art", art(meta) ?: JSONObject.NULL)
+            .put("colors", artColors ?: JSONObject.NULL)
     }
 
     /** play, pause, toggle, next, previous */
@@ -101,18 +110,31 @@ class Media(private val ctx: Context, private val emit: (String, JSONObject) -> 
 
     private fun push() = emit("media", state())
 
+    /** Cached per track, but only once a picture was found: players often send the art in a second update. */
     private fun art(meta: MediaMetadata?): String? {
         meta ?: return null
         val key = meta.getString(MediaMetadata.METADATA_KEY_TITLE) + "|" + meta.getString(MediaMetadata.METADATA_KEY_ALBUM)
-        if (key == artKey) return artData
-        val bmp = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        artKey = key
-        artData = bmp?.let {
-            val scaled = Bitmap.createScaledBitmap(it, 192, 192 * it.height / it.width.coerceAtLeast(1), true)
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        }
+        if (key == artKey && artData != null) return artData
+        if (key != artKey) { artKey = key; artData = null; artColors = null }
+        val bmp = bitmap(meta) ?: return null
+        val w = 256
+        val scaled = Bitmap.createScaledBitmap(bmp, w, (w * bmp.height / bmp.width.coerceAtLeast(1)).coerceAtLeast(1), true)
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        artData = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        artColors = org.json.JSONArray(ArtColors.pick(scaled))
         return artData
+    }
+
+    private fun bitmap(meta: MediaMetadata): Bitmap? {
+        listOf(MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            .firstNotNullOfOrNull { meta.getBitmap(it) }?.let { return it }
+        // Some players only give a content:// URI
+        val uri = listOf(MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+            .firstNotNullOfOrNull { meta.getString(it)?.takeIf { u -> u.startsWith("content:") || u.startsWith("file:") || u.startsWith("android.resource:") } }
+            ?: return null
+        return runCatching {
+            ctx.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull()
     }
 }

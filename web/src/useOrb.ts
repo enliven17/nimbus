@@ -64,9 +64,11 @@ export function useBattery() {
   useEffect(() => {
     const id = setInterval(() => setBattery(native.battery()), 60_000);
     const off = on("resume", () => setBattery(native.battery()));
+    const offLive = on("battery", (b) => setBattery(b as ReturnType<typeof native.battery>));
     return () => {
       clearInterval(id);
       off();
+      offLive();
     };
   }, []);
   return battery;

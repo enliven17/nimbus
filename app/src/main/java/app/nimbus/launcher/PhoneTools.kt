@@ -127,6 +127,10 @@ class PhoneTools(private val ctx: Context, private val apps: Apps, private val c
                 else -> "Nothing is playing"
             }
         },
+        Tool("notifications", "Read the phone's current notifications (app, title, text, time), newest first.", schema()) { _ ->
+            if (!media().hasAccess) "Notification access is off. Ask the user to allow it from the card on the home screen."
+            else Notifs.list(20).toString()
+        },
         Tool("list_cards", "List the cards pinned to the home screen.", schema()) { _ -> cards.all().toString() },
         Tool("remove_card", "Remove a pinned home screen card.", schema(req("id", "Card id"))) { a ->
             if (cards.remove(a.getString("id"))) "Removed" else "No card with that id"

@@ -12,6 +12,8 @@ object ClaudeProvider : Provider {
     override val installScript = "curl -fsSL https://claude.ai/install.sh -o /tmp/install.sh && bash /tmp/install.sh"
 
     private const val KEY_TOKEN = "claude_token"
+
+    fun token(prefs: SharedPreferences): String? = prefs.getString(KEY_TOKEN, null)
     private const val MCP_CONFIG = "/root/.nimbus/mcp.json"
 
     override fun isInstalled(linux: Linux) = linux.guestFile("root/.local/share/claude/versions").isDirectory
