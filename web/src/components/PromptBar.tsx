@@ -42,6 +42,7 @@ const PromptBar = forwardRef<PromptBarHandle, Props>(function PromptBar({ apps, 
     native.haptic("confirm");
     onSubmit(t);
     setText("");
+    input.current?.blur();
   };
 
   return (

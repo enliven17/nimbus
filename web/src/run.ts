@@ -27,6 +27,9 @@ export type AgentEvent =
   | { type: "error"; text: string }
   | { type: "reset" };
 
+/** Claude Code's own bookkeeping tools, not something the user asked for. */
+const INTERNAL = new Set(["ToolSearch", "TodoWrite", "TodoRead", "Task", "ExitPlanMode"]);
+
 const updateLast = (runs: Run[], fn: (r: Run) => Run): Run[] =>
   runs.length ? [...runs.slice(0, -1), fn(runs[runs.length - 1])] : runs;
 
@@ -37,6 +40,7 @@ export function reduceRuns(runs: Run[], e: AgentEvent): Run[] {
     case "begin":
       return [...runs, { prompt: e.prompt, steps: [], text: "", status: "working" }];
     case "tool":
+      if (INTERNAL.has(e.name)) return runs;
       return updateLast(runs, (r) => ({
         ...r,
         // a new tool call after some text starts a new paragraph

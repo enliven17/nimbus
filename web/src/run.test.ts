@@ -59,3 +59,10 @@ suite("reset", () => {
     expect(play([{ type: "begin", prompt: "a" }, { type: "reset" }])).toEqual([]);
   });
 });
+
+suite("internal tools", () => {
+  it("are left out of the steps", () => {
+    const [run] = play([{ type: "begin", prompt: "x" }, { type: "tool", id: "t0", name: "ToolSearch", input: {} }, { type: "tool_done", id: "t0", ok: true }]);
+    expect(run.steps).toEqual([]);
+  });
+});

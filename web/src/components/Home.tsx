@@ -171,7 +171,7 @@ function HomeCard({ card, now }: { card: Card; now: number }) {
         <p className="line-clamp-2 text-[14px] font-medium leading-snug">{card.title}</p>
         <MoreHorizontal className="h-4 w-4 shrink-0 text-ink-faint" />
       </div>
-      <div className="mt-auto">
+      <div className="mt-auto pr-11">
         {card.subtitle && <p className="line-clamp-2 text-[19px] leading-tight tracking-[-0.01em]">{card.subtitle}</p>}
         {card.body && <p className="mt-1 line-clamp-2 whitespace-pre-line text-[12px] text-ink-soft">{card.body}</p>}
         {!card.subtitle && !card.body && <Icon className="h-8 w-8 text-coral" strokeWidth={1.5} />}
