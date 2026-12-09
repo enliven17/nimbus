@@ -21,7 +21,7 @@ export default function Dock({ apps }: { apps: App[] | null }) {
 
   return (
     <>
-      <div className="grid grid-cols-5 gap-1 rounded-[24px] bg-surface/60 p-2" role="toolbar" aria-label="Dock">
+      <div className="grid grid-cols-5 gap-1 rounded-[24px] p-2" style={{ background: "var(--bg-1)" }} role="toolbar" aria-label="Dock">
         {Array.from({ length: 5 }, (_, i) => (
           <Slot key={i} app={byPkg.get(dock[i] ?? "")} onEdit={() => setSlot(i)} />
         ))}

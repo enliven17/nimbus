@@ -142,4 +142,10 @@ class ParsersTest {
         assertEquals(false, f.getBoolean("ok"))
         assertEquals("No API key", f.getString("text"))
     }
+
+    @Test fun processTreeOrder() {
+        // 10 -> 11 -> 13, 10 -> 12; 20 unrelated
+        val tree = ProcessTree.descendants(10, mapOf(11 to 10, 12 to 10, 13 to 11, 20 to 1))
+        assertEquals(listOf(11, 12, 13), tree)
+    }
 }

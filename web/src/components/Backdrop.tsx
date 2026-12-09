@@ -35,8 +35,8 @@ export default function Backdrop({ theme, background, paused, reactive }: Props)
             paused={paused}
             interactive={!paused}
             audio={reactive ? audioLevels : undefined}
-            anchorY={0.29}
-            size={0.21}
+            anchorY={0.17}
+            size={0.18}
             className="absolute inset-0 h-full w-full opacity-60"
           />
         </Suspense>

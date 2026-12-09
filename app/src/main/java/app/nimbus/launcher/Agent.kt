@@ -78,7 +78,7 @@ class Agent(
     }
 
     fun cancel() {
-        run?.destroy()
+        run?.let { p -> kotlin.concurrent.thread(name = "cancel") { ProcessTree.kill(p) } }
         LocalProvider.cancel()
     }
 

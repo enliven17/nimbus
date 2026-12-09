@@ -6,7 +6,7 @@ import type { Login } from "../useOrb";
 function restoreWorking(except: string | null) {
   const list = native.providers();
   if (list.some((p) => p.selected && p.connected)) return;
-  const back = list.find((p) => p.connected && p.id !== except);
+  const back = list.find((p) => p.connected && p.id !== except && p.login !== "none");
   if (back) native.selectProvider(back.id);
 }
 

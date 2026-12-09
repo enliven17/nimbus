@@ -70,10 +70,14 @@ export default function Providers({ state, step, login, conn, onTerminal }: Prop
 }
 
 function ProviderRow({ p, busy, disabled, step, onConnect }: { p: Provider; busy: boolean; disabled: boolean; step: InstallStep | null; onConnect: () => void }) {
+  // Big downloads need a second, explicit tap
+  const [confirm, setConfirm] = useState(false);
   const action = p.connected && !p.selected
     ? { label: "Use", run: onConnect }
-    : !p.connected
-      ? { label: "Connect", run: onConnect }
+    : !p.connected && p.download && !confirm
+      ? { label: "Get", run: () => setConfirm(true) }
+      : !p.connected
+        ? { label: p.download ? `Download ${p.download}` : "Connect", run: () => { setConfirm(false); onConnect(); } }
       : { label: "Disconnect", run: () => { native.haptic("reject"); native.signOut(p.id); } };
   return (
     <div className="flex items-center gap-3 py-2 pl-4 pr-3">

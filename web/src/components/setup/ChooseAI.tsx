@@ -17,7 +17,7 @@ export default function ChooseAI({ providers, pending, step, onPick }: Props) {
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {sortProviders(providers).map((p, i) => {
+        {sortProviders(providers.filter((p) => !p.download)).map((p, i) => {
           const busy = p.id === pending;
           return (
             <m.button key={p.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: Math.min(i, 8) * 0.025 }}

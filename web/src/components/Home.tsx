@@ -80,7 +80,8 @@ export default function Home(p: Props) {
           <AccessCard />
           <Widgets now={now} running={p.running} failed={p.failed} steps={p.steps} claude={p.claude} onOpenRun={p.onOpenRun} onAsk={p.onAsk} onTerminal={p.onTerminal} />
           {p.cards.length > 0 && <CardGrid cards={p.cards} now={now.getTime()} />}
-          <Dock apps={p.apps} />
+          {/* stays reachable above the prompt bar while the widgets scroll */}
+          <div className="sticky z-10" style={{ bottom: "calc(84px + var(--sab))" }}><Dock apps={p.apps} /></div>
         </m.section>
       </div>
 

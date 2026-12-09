@@ -3,7 +3,7 @@
 export type Phase = "fresh" | "installing" | "login" | "ready";
 /** Provider ids come from native and the list grows, so never switch on specific ids. */
 export type ProviderId = string;
-export type LoginMethod = "code" | "device" | "terminal";
+export type LoginMethod = "code" | "device" | "terminal" | "none";
 
 export interface InstallStep {
   /** Base setup steps, or a provider id while that AI's CLI installs. */
@@ -21,6 +21,8 @@ export interface Provider {
   selected: boolean;
   /** Paste a code, enter a device code, or run a command in the Terminal. */
   login?: LoginMethod;
+  /** Size of a one-time download (on-device models): ask before starting it. */
+  download?: string;
   /** No print mode: prompts run in the Terminal instead of the conversation sheet. */
   interactive?: boolean;
 }
