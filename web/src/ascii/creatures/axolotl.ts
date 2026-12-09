@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import { excitedPhase, type Stimulus } from '../field'
 import { capsule, chain, clamp, ellipse, pulse, smin, type Joint } from '../sdf'
 
 // Axo, the mascot: a chibi axolotl floating side-on, facing right. Built for ~8x12 px
@@ -36,7 +37,8 @@ const LEGS = [
 const BUBBLES = 3
 const BUBBLE_PERIOD = 5
 
-function prepare(time: number) {
+function prepare(time: number, touch?: Stimulus) {
+  const excite = touch?.excite ?? 0
   const tail: Joint[] = []
   const fin: Joint[] = []
   for (let i = 0; i < TAIL_JOINTS; i++) {
@@ -57,11 +59,13 @@ function prepare(time: number) {
   return {
     tail,
     fin,
-    gill: time * 2.2 + (cycle + burst) * 6,
-    flutter: 0.08 + 0.1 * Math.sin(burst * Math.PI),
+    gill: time * 2.2 + (cycle + burst) * 6 + excitedPhase(touch ?? null, 2),
+    flutter: 0.08 + 0.1 * Math.sin(burst * Math.PI) + 0.22 * excite,
+    // Startled: a quick blink, then it faces the finger while it backs off.
+    flip: excite > 0.3 && (touch?.u ?? 0) < 0,
     bob: 0.05 * Math.sin(time * 0.9),
     dx: 0.06 * Math.sin(time * 0.2),
-    open: 1 - pulse(time % 5.1, 4.2, 0.22),
+    open: touch && touch.age > 0.05 && touch.age < 0.3 ? 0 : 1 - pulse(time % 5.1, 4.2, 0.22),
     paddle: 0.05 * Math.sin(time * 1.5),
     bubbles,
   }
@@ -122,7 +126,7 @@ function limbs(x: number, y: number, p: Pose) {
 }
 
 function sample(u: number, v: number, p: Pose, time: number): Sample {
-  const x = u / S + CENTER_X - p.dx
+  const x = (p.flip ? -u : u) / S + CENTER_X - p.dx
   const y = v / S + CENTER_Y - p.bob
   const g = gills(x, y, p)
   if (g.near < 0) return HOT

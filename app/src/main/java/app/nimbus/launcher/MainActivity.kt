@@ -89,6 +89,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        web.onResume()
+        web.resumeTimers()
         Hub.sink = ::send
         send("resume", "{}")
         Hub.media.refresh()
@@ -101,6 +103,9 @@ class MainActivity : Activity() {
         Hub.audio.stop()
         battery?.let { unregisterReceiver(it) }
         battery = null
+        // Freeze the page's timers and rendering while another app is in front; this is most of the idle battery cost
+        web.onPause()
+        web.pauseTimers()
         super.onPause()
     }
 

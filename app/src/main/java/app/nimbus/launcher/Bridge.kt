@@ -88,6 +88,8 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
             sb.javaClass.getMethod("expandNotificationsPanel").invoke(sb)
         }
     }
+    /** Battery saver on: the page drops to still backgrounds and no orb animation. */
+    @JavascriptInterface fun powerSave() = activity.getSystemService(android.os.PowerManager::class.java).isPowerSaveMode
     @JavascriptInterface fun usage(force: Boolean) = Hub.usage.refresh(force)
     @JavascriptInterface fun media() = Hub.media.state().toString()
     @JavascriptInterface fun mediaRefresh() = Hub.media.refresh().let { }

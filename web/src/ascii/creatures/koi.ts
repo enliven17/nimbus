@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import { excitedPhase, type Stimulus } from '../field'
 import { clamp, ellipse, rotate, shade } from '../sdf'
 
 // Koi seen from above, swimming a slow figure eight. A travelling wave bends the spine,
@@ -23,7 +24,7 @@ function path(time: number) {
   return { x: A * Math.sin(a), y: B * Math.sin(2 * a), heading }
 }
 
-function prepare(time: number) {
+function prepare(time: number, touch?: Stimulus) {
   const now = path(time)
   const ripples = Array.from({ length: RIPPLES }, (_, j) => {
     const offset = (j * RIPPLE_PERIOD) / RIPPLES
@@ -41,8 +42,9 @@ function prepare(time: number) {
     y: now.y,
     cos: Math.cos(now.heading),
     sin: Math.sin(now.heading),
-    wag: time * WAG,
-    fin: 0.75 + 0.35 * Math.sin(time * 2.4),
+    // Startled: the tail beats faster and the fins flare.
+    wag: time * WAG + excitedPhase(touch ?? null, 3),
+    fin: 0.75 + 0.35 * Math.sin(time * 2.4) + 0.4 * (touch?.excite ?? 0),
     ripples,
   }
 }

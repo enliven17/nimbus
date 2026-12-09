@@ -2,7 +2,7 @@
 // offscreen canvas, then blitted with drawImage; per-cell fillText with changing fillStyle
 // is the bottleneck in Android WebView.
 
-const COLS = 32
+const COLS = 48
 const ROWS = 40
 
 export type Atlas = {

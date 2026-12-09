@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import { createAtlas, type Atlas } from './atlas'
 import { CREATURE_MAP, CREATURE_LIST } from './creatures'
 import { createStyler, driftPalette, frame, type Layout, type Palette, type RGB } from './engine'
+import { readAudio, stimulusFrom } from './field'
+import { trackPointer, type PointerState } from './pointer'
+import { drawAmbient, drawMotes, drawTrail, makeMotes, stepMotes, type Mote, type SceneState, type Tone } from './scene'
 
 const FONT_STACK = '"Roboto Mono", ui-monospace, monospace'
-const DUST_GLYPHS = ['.', '.', '.', '-', '-', "'", ',', '·'] as const
-const DUST_ALPHA = { dark: [0.14, 0.24, 0.34, 0.44], light: [0.12, 0.2, 0.28, 0.36] } as const
-const DUST_RGB = { dark: [150, 172, 205] as RGB, light: [80, 92, 115] as RGB }
+const DUST_RGB: Record<Tone, RGB> = { dark: [150, 172, 205], light: [80, 92, 115] }
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 const FPS = 30
 const START_TIME = 4
+const PARALLAX_PX = 14
 
-type Dust = { x: number; y: number; vx: number; vy: number; seed: number; glyph: string; level: number }
+export type AudioLevels = { bass: number; mid: number; high: number }
 
 export type AsciiBackgroundProps = {
   /** Creature id from CREATURES; unknown ids fall back to Axo, the axolotl. */
@@ -27,6 +29,10 @@ export type AsciiBackgroundProps = {
   size?: number
   grid?: boolean
   paused?: boolean
+  /** Taps send shockwaves, drags leave a trail, touching the creature startles it. Default true. */
+  interactive?: boolean
+  /** Live music levels (0..1), read every frame without re-rendering. All zero looks like silence. */
+  audio?: { current: AudioLevels }
   className?: string
 }
 
@@ -42,30 +48,27 @@ function useReducedMotion() {
   return reduce
 }
 
-function makeDust(width: number, height: number, cw: number, ch: number): Dust[] {
-  return Array.from({ length: Math.round(((width / cw) * (height / ch)) / 80) }, () => ({
-    x: Math.random() * width,
-    y: Math.random() * height,
-    vy: 3 + Math.random() * 8,
-    vx: (Math.random() - 0.5) * 3,
-    seed: Math.random() * 6.28,
-    glyph: DUST_GLYPHS[(Math.random() * DUST_GLYPHS.length) | 0]!,
-    level: (Math.random() * 4) | 0,
-  }))
+/** Attack instantly, release smoothly; snaps to exactly 0 so silence matches no audio. */
+const follow = (prev: number, next: number, dt: number, release: number) => {
+  const v = Math.max(next, prev * Math.exp(-dt * release))
+  return v < 1e-3 ? 0 : v
 }
 
+const NO_POINTER: PointerState = { ripples: [], trail: [], touch: null, pointer: null }
+
 /**
- * Full-bleed animated ASCII creature: glyph ramp on tinted tiles plus drifting dust.
- * 30 fps cap, pauses while the document is hidden, one still frame for reduced motion.
+ * Full-bleed animated ASCII creature over an ambient current, light shafts and parallax
+ * dust; reacts to touch and music. 30 fps cap, pauses while hidden, one still frame for
+ * reduced motion.
  */
 export default function AsciiBackground(props: AsciiBackgroundProps) {
-  const { anchorX = 0.5, anchorY = 0.36, size = 0.18, paused = false, className = '' } = props
+  const { anchorX = 0.5, anchorY = 0.36, size = 0.18, paused = false, interactive = true, className = '' } = props
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const live = useRef(props)
   const redraw = useRef(() => {})
   const reduce = useReducedMotion()
 
-  // Theme props are read live by the loop, so changing them never restarts it.
+  // Theme and audio props are read live by the loop, so changing them never restarts it.
   useEffect(() => {
     live.current = props
     redraw.current()
@@ -78,12 +81,20 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     const stylers = { dark: createStyler(true), light: createStyler(false) }
     const running = !reduce && !paused
     let time = START_TIME
-    let dust: Dust[] = []
+    let flow = START_TIME
+    let level = { bass: 0, mid: 0, high: 0 }
+    let parallax: [number, number] = [0, 0]
+    let motes: Mote[] = []
     let layout: Layout | null = null
     let atlas: Atlas | null = null
     let dpr = 1
     let raf = 0
     let last = 0
+
+    const creature = () => CREATURE_MAP.get(live.current.creature) ?? CREATURE_LIST[0]!
+    const pointer =
+      running && interactive ? trackPointer(canvas, () => (layout ? { layout, creature: creature(), time } : null)) : null
+    const touches = () => pointer?.state ?? NO_POINTER
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
@@ -96,41 +107,63 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       const ch = Math.round(cw * 1.5)
       layout = { width, height, cw, ch, anchorX, anchorY, scale: Math.min(width * size, height * 0.3) }
       atlas = createAtlas(cw, ch, dpr, `500 ${Math.round(ch * 0.74)}px ${FONT_STACK}`)
-      dust = makeDust(width, height, cw, ch)
+      motes = makeMotes(width, height, cw, ch)
+    }
+
+    const drawGrid = (dark: boolean | undefined) => {
+      if (!layout) return
+      const { width, height, cw, ch } = layout
+      ctx.fillStyle = dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)'
+      for (let x = cw; x < width; x += cw) ctx.fillRect(Math.round(x * dpr), 0, 1, canvas.height)
+      for (let y = ch; y < height; y += ch) ctx.fillRect(0, Math.round(y * dpr), canvas.width, 1)
     }
 
     const render = () => {
       if (!layout || !atlas) return
-      const { width, height, cw, ch } = layout
       const p = live.current
-      const tone = p.dark ? 'dark' : 'light'
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      if (p.grid) {
-        ctx.fillStyle = p.dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)'
-        for (let x = cw; x < width; x += cw) ctx.fillRect(Math.round(x * dpr), 0, 1, canvas.height)
-        for (let y = ch; y < height; y += ch) ctx.fillRect(0, Math.round(y * dpr), canvas.width, 1)
-      }
-      const dustRGB = (p.dust ?? DUST_RGB[tone]).map((v) => v | 0).join(',')
-      for (const d of dust) {
-        const color = `rgba(${dustRGB},${DUST_ALPHA[tone][d.level]})`
-        atlas.draw(ctx, Math.floor(d.x / cw) * cw, Math.floor(d.y / ch) * ch, d.glyph, color)
-      }
-      const creature = CREATURE_MAP.get(p.creature) ?? CREATURE_LIST[0]!
+      const tone: Tone = p.dark ? 'dark' : 'light'
+      const t = touches()
+      const scene: SceneState = { layout, time, flow, ...level, ripples: t.ripples, trail: t.trail, parallax }
       const palette = p.palette2 ? driftPalette(p.palette, p.palette2, time) : p.palette
-      for (const cell of frame(layout, time, creature, palette, stylers[tone])) {
-        atlas.draw(ctx, cell.x, cell.y, cell.glyph, cell.color, cell.tile)
-      }
+      // The creature is the nearest layer but moves least, so it reads as anchored.
+      const shifted = { ...layout, anchorX: layout.anchorX + (parallax[0] * 0.3) / layout.width }
+      const cells = frame(shifted, time, creature(), palette, stylers[tone], {
+        bass: level.bass,
+        high: level.high,
+        ripples: t.ripples,
+        stimulus: stimulusFrom(t.touch, time),
+      })
+      const cols = Math.ceil(layout.width / layout.cw)
+      const occupied = new Uint8Array(cols * Math.ceil(layout.height / layout.ch))
+      for (const c of cells) occupied[(c.y / layout.ch) * cols + c.x / layout.cw] = 1
+
+      const dust = p.dust ?? DUST_RGB[tone]
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      if (p.grid) drawGrid(p.dark)
+      drawAmbient(ctx, atlas, scene, occupied, tone, dust, palette.b)
+      drawMotes(ctx, atlas, scene, motes, tone, dust)
+      drawTrail(ctx, atlas, scene, tone, palette.b)
+      for (const c of cells) atlas.draw(ctx, c.x, c.y, c.glyph, c.color, c.tile)
     }
 
     const step = (dt: number) => {
+      const audio = readAudio(live.current.audio?.current)
+      level = {
+        bass: follow(level.bass, audio.bass, dt, 5),
+        mid: follow(level.mid, audio.mid, dt, 3),
+        high: follow(level.high, audio.high, dt, 8),
+      }
       time += dt
+      flow += dt * (1 + 2.5 * level.mid)
+      pointer?.prune(time)
       if (!layout) return
-      const { width, height, ch } = layout
-      dust = dust.map((d) => {
-        const y = d.y + d.vy * dt
-        const x = d.x + (d.vx + Math.sin(time * 0.3 + d.seed) * 2) * dt
-        return y > height + ch ? { ...d, y: -ch, x: Math.random() * width } : { ...d, x, y }
-      })
+      const at = touches().pointer
+      const target: [number, number] = at
+        ? [(-(at[0] / layout.width - 0.5) * 2) * PARALLAX_PX, (-(at[1] / layout.height - 0.5) * 2) * PARALLAX_PX * 0.6]
+        : [0, 0]
+      const ease = Math.min(1, dt * 3)
+      parallax = [parallax[0] + (target[0] - parallax[0]) * ease, parallax[1] + (target[1] - parallax[1]) * ease]
+      motes = stepMotes(motes, { layout, time, flow, ...level, ripples: [], trail: [], parallax }, dt)
     }
 
     const loop = (now: number) => {
@@ -160,9 +193,10 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     return () => {
       cancelAnimationFrame(raf)
       observer.disconnect()
+      pointer?.dispose()
       redraw.current = () => {}
     }
-  }, [anchorX, anchorY, size, reduce, paused])
+  }, [anchorX, anchorY, size, reduce, paused, interactive])
 
   return (
     <canvas

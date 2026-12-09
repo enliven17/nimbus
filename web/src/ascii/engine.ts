@@ -1,3 +1,5 @@
+import { bayer4, edgeGlyph, recoil, rippleAt, type Ripple, type Stimulus } from './field'
+
 // Procedural ASCII field: a creature's light field is sampled once per glyph cell, then
 // mapped to a glyph ramp on translucent tinted tiles. Pure functions only; the React
 // component owns drawing and the frame loop.
@@ -12,8 +14,11 @@ export interface Creature {
   label: string
   /** Body-unit bounding box relative to the anchor; limits which cells are sampled. */
   bounds: { top: number; bottom: number; left: number; right: number }
-  /** Per-frame pose, computed once and handed to every sample() call of that frame. */
-  prepare(time: number): unknown
+  /**
+   * Per-frame pose, computed once and handed to every sample() call of that frame.
+   * `stimulus` is a recent touch near the creature, for a fitting reaction.
+   */
+  prepare(time: number, stimulus?: Stimulus): unknown
   sample(u: number, v: number, pose: unknown, time: number): Sample
 }
 
@@ -44,6 +49,8 @@ export const RAMP = [
   ['@', '8'],
   ['#', '@'],
 ] as const
+
+export const EDGE_GLYPHS = ['-', '_', '|', '/', '\\'] as const
 
 const ACCENTS_DARK = ['#f9a8d4', '#fcd34d', '#86efac', '#c4b5fd'] as const
 const ACCENTS_LIGHT = ['#db2777', '#d97706', '#16a34a', '#7c3aed'] as const
@@ -130,6 +137,61 @@ export function createStyler(dark = true): Styler {
 }
 
 const TICK_RATE = 1.4
+const MIN_LIGHT = 0.055
+
+export type FrameFx = {
+  /** Audio bass 0..1: the creature swells and brightens. */
+  bass?: number
+  /** Audio highs 0..1: more accent sparkles. */
+  high?: number
+  /** Tap shockwaves (canvas px) that warp and light the creature as they pass. */
+  ripples?: readonly Ripple[]
+  /** Recent touch near the creature: it darts away, then drifts back. */
+  stimulus?: Stimulus | null
+}
+
+type Grid = { r0: number; c0: number; rows: number; cols: number; light: Float32Array; white: Float32Array; mix: Float32Array }
+
+function sampleGrid(layout: Layout, time: number, creature: Creature, fx: FrameFx, scale: number): Grid {
+  const { width, height, cw, ch } = layout
+  const bass = fx.bass ?? 0
+  const stimulus = fx.stimulus ?? undefined
+  const [du, dv] = recoil(stimulus ?? null)
+  const pose = creature.prepare(time, stimulus)
+  const cx = width * layout.anchorX + du * scale
+  const cy = height * layout.anchorY + dv * scale
+  const { top, bottom, left, right } = creature.bounds
+  // One spare cell on each side so contour detection sees the empty neighbours.
+  const r0 = Math.max(0, Math.floor((cy + top * scale) / ch) - 1)
+  const r1 = Math.min(Math.ceil(height / ch), Math.ceil((cy + bottom * scale) / ch) + 1)
+  const c0 = Math.max(0, Math.floor((cx + left * scale) / cw) - 1)
+  const c1 = Math.min(Math.ceil(width / cw), Math.ceil((cx + right * scale) / cw) + 1)
+  const rows = Math.max(0, r1 - r0)
+  const cols = Math.max(0, c1 - c0)
+  const light = new Float32Array(rows * cols)
+  const white = new Float32Array(rows * cols)
+  const mix = new Float32Array(rows * cols)
+  const ripples = fx.ripples && fx.ripples.length ? fx.ripples : null
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let px = (c0 + c) * cw + cw / 2
+      let py = (r0 + r) * ch + ch / 2
+      const wave = ripples ? rippleAt(ripples, px, py, time) : null
+      if (wave) {
+        px -= wave.dx
+        py -= wave.dy
+      }
+      const s = creature.sample((px - cx) / scale, (py - cy) / scale, pose, time)
+      let L = Math.min(1, (s.k + s.w * 0.55) * (1 + 0.25 * bass))
+      if (wave && L >= MIN_LIGHT) L = Math.min(1, L + wave.lift * 0.25)
+      const i = r * cols + c
+      light[i] = L >= 0 ? L : 0
+      white[i] = s.w
+      mix[i] = s.m
+    }
+  }
+  return { r0, c0, rows, cols, light, white, mix }
+}
 
 /** Lit cells of one frame. `styler` comes from createStyler and is reused across frames. */
 export function frame(
@@ -138,35 +200,40 @@ export function frame(
   creature: Creature,
   palette: Palette,
   styler: Styler,
+  fx: FrameFx = {},
 ): Cell[] {
-  const { width, height, cw, ch, scale } = layout
-  const pose = creature.prepare(time)
-  const cx = width * layout.anchorX
-  const cy = height * layout.anchorY
-  const { top, bottom, left, right } = creature.bounds
-  const r0 = Math.max(0, Math.floor((cy + top * scale) / ch))
-  const r1 = Math.min(Math.ceil(height / ch), Math.ceil((cy + bottom * scale) / ch))
-  const c0 = Math.max(0, Math.floor((cx + left * scale) / cw))
-  const c1 = Math.min(Math.ceil(width / cw), Math.ceil((cx + right * scale) / cw))
+  const { cw, ch } = layout
+  const scale = layout.scale * (1 + 0.06 * (fx.bass ?? 0))
+  const g = sampleGrid(layout, time, creature, fx, scale)
+  const at = (r: number, c: number) => (r < 0 || c < 0 || r >= g.rows || c >= g.cols ? 0 : g.light[r * g.cols + c]!)
+  const sparkle = 0.986 - 0.05 * (fx.high ?? 0)
   const cells: Cell[] = []
-  for (let row = r0; row < r1; row++) {
-    for (let col = c0; col < c1; col++) {
-      const s = creature.sample((col * cw + cw / 2 - cx) / scale, (row * ch + ch / 2 - cy) / scale, pose, time)
-      const L = Math.min(1, s.k + s.w * 0.55)
-      if (!(L >= 0.055)) continue
-      const tb = Math.round(clamp(s.m, 0, 1) * 5)
-      const lv = Math.min(11, (L * 12) | 0)
-      const wb = s.w < 0.12 ? 0 : s.w < 0.32 ? 1 : 2
-      const style = styler.style(palette, tb, lv, wb)
-      // Each cell re-rolls its glyph variant on its own staggered clock, so the field shimmers.
+  for (let r = 0; r < g.rows; r++) {
+    for (let c = 0; c < g.cols; c++) {
+      const i = r * g.cols + c
+      const L = g.light[i]!
+      if (!(L >= MIN_LIGHT)) continue
+      const row = g.r0 + r
+      const col = g.c0 + c
+      const w = g.white[i]!
+      // Ordered dither between neighbouring levels smooths banding in soft gradients.
+      const lv = clamp(Math.floor(L * 12 + (bayer4(col, row) - 0.5) * 0.9), 0, 11)
+      const tb = Math.round(clamp(g.mix[i]!, 0, 1) * 5)
+      const wb = w < 0.12 ? 0 : w < 0.32 ? 1 : 2
+      const hot = lv >= 10 && wb > 0
+      const open =
+        at(r - 1, c) < MIN_LIGHT || at(r + 1, c) < MIN_LIGHT || at(r, c - 1) < MIN_LIGHT || at(r, c + 1) < MIN_LIGHT
+      const edge = !hot && lv >= 2 && open ? edgeGlyph(at(r, c + 1) - at(r, c - 1), at(r + 1, c) - at(r - 1, c), cw, ch) : null
+      // Rims read one step brighter, like the lab's tinted outline ink.
+      const style = styler.style(palette, tb, edge ? Math.min(9, lv + 2) : lv, wb)
       const tick = Math.floor(time * TICK_RATE + ((col * 7 + row * 13) & 15) / 16)
       const h = hash(col, row, tick)
       cells.push({
         x: col * cw,
         y: row * ch,
-        tile: lv >= 1 ? style.tile : undefined,
-        glyph: RAMP[lv]![h < 0.55 ? 0 : 1],
-        color: lv >= 4 && lv < 10 && h > 0.986 ? styler.accents[((h * 1e4) | 0) & 3]! : style.glyph,
+        tile: lv >= 1 && !edge ? style.tile : undefined,
+        glyph: edge ?? RAMP[lv]![h < 0.55 ? 0 : 1],
+        color: lv >= 4 && lv < 10 && h > sparkle ? styler.accents[((h * 1e4) | 0) & 3]! : style.glyph,
       })
     }
   }

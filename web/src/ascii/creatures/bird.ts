@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import type { Stimulus } from '../field'
 import { capsule, clamp, ease, ellipse, lerp, rotate, shade, smin, triangle } from '../sdf'
 
 // Small songbird on a wire, side view. It hops along the wire (turning to face the hop),
@@ -13,7 +14,9 @@ const SPOTS = [0, 0.45, 0.9, 0.45, 0, -0.45, -0.9, -0.45] as const
 const TILTS = [0, 0.35, -0.25, 0.15, 0.4, -0.1] as const
 const TILT_STEP = 0.9
 
-function prepare(time: number) {
+function prepare(time: number, touch?: Stimulus) {
+  // Touched: a burst of alarmed flapping that dies down.
+  const alarm = touch ? Math.abs(Math.sin(touch.age * 16)) * 1.4 * touch.excite : 0
   const n = Math.floor(time / HOP)
   const sec = time - n * HOP
   const from = SPOTS[n % SPOTS.length]!
@@ -30,7 +33,7 @@ function prepare(time: number) {
     dir: to >= from ? 1 : -1,
     lift: h < 1 ? Math.sin(h * Math.PI) * 0.32 : 0,
     dip: 0.07 * settle * Math.cos(since * 14),
-    flap: Math.max(h < 1 ? Math.sin(h * Math.PI) * 0.9 : 0, stretch),
+    flap: Math.max(h < 1 ? Math.sin(h * Math.PI) * 0.9 : 0, stretch, alarm),
     tailFlick: 0.4 * settle * Math.sin(since * 20),
     tilt: lerp(TILTS[k % TILTS.length]!, TILTS[(k + 1) % TILTS.length]!, ease(clamp((step - k) * 5, 0, 1))),
   }

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { CREATURE_LIST } from './creatures'
-import { createStyler, driftPalette, frame, RAMP, type Layout, type Palette } from './engine'
+import { createStyler, driftPalette, EDGE_GLYPHS, frame, RAMP, type Layout, type Palette } from './engine'
 import { CREATURES } from './index'
 
 const layout: Layout = { width: 400, height: 800, cw: 8, ch: 12, anchorX: 0.5, anchorY: 0.36, scale: 72 }
 const palette: Palette = { a: [92, 226, 240], b: [164, 140, 255] }
-const GLYPHS = new Set<string>(RAMP.flat())
+const GLYPHS = new Set<string>([...RAMP.flat(), ...EDGE_GLYPHS])
 const TIMES = [0, 1.7, 4, 5.9, 13.3, 60.25]
 
 describe.each(CREATURE_LIST.map((c) => [c.id, c] as const))('%s', (_, creature) => {
-  it.each(TIMES)('lights cells inside the canvas from the ramp at t=%s', (time) => {
+  it.each(TIMES)('lights cells inside the canvas from the glyph set at t=%s', (time) => {
     const cells = frame(layout, time, creature, palette, createStyler(true))
     expect(cells.length).toBeGreaterThan(80)
     for (const c of cells) {

@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import type { Stimulus } from '../field'
 import { capsule, chain, clamp, ellipse, pulse, rotate, shade, smin, triangle, type Joint } from '../sdf'
 
 // Sitting cat, front view: glowing eyes with slit pupils and a slow blink, ears that
@@ -13,7 +14,8 @@ const WHISKERS = [
   [0.6, -0.13],
 ] as const
 
-function prepare(time: number) {
+function prepare(time: number, touch?: Stimulus) {
+  const excite = touch?.excite ?? 0
   const swish = 0.05 + 0.25 * Math.sin(time * 1.3) + 0.08 * Math.sin(time * 3.1)
   const tail: Joint[] = Array.from({ length: TAIL_POINTS }, (_, i) => {
     const s = i / (TAIL_POINTS - 1)
@@ -26,15 +28,16 @@ function prepare(time: number) {
   // Every third blink is a long, slow "I trust you" blink.
   const cycle = Math.floor(time / 4.7)
   const blinkLength = cycle % 3 === 2 ? 0.9 : 0.22
-  const open = 1 - pulse(time - cycle * 4.7, 3.6, blinkLength)
+  // Touched: eyes wide open and fixed on the finger, ears flattened back.
+  const open = excite > 0.2 ? 1 : 1 - pulse(time - cycle * 4.7, 3.6, blinkLength)
   const flick = (start: number) => -0.4 * (pulse(time % 5.3, start, 0.18) + pulse(time % 5.3, start + 0.25, 0.18))
   return {
     tail,
     open,
     tilt: 0.08 * Math.sin(time * 0.35) + 0.04 * Math.sin(time * 0.9),
     breath: 1 + 0.02 * Math.sin(time * 1.2),
-    look: 0.03 * Math.sin(time * 0.5),
-    ears: [flick(1.2), flick(3.9)] as const,
+    look: excite > 0.2 ? 0.045 * Math.sign(touch?.u ?? 0) : 0.03 * Math.sin(time * 0.5),
+    ears: [flick(1.2) - 0.6 * excite, flick(3.9) - 0.6 * excite] as const,
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import type { Stimulus } from '../field'
 import { clamp, ellipse, shade } from '../sdf'
 
 // Moon jelly: a scalloped bell that pulses, four glowing gonads, frilly oral arms and
@@ -25,8 +26,10 @@ const GONADS = [
 ] as const
 const ARM_LEN = 1.3
 
-function prepare(time: number) {
-  const beat = 0.5 + 0.5 * Math.sin(time * 1.7)
+function prepare(time: number, touch?: Stimulus) {
+  // A touch makes it clench hard and jet away (the engine moves it).
+  const jet = touch ? Math.sin(Math.min(1, touch.age / 0.6) * Math.PI) : 0
+  const beat = Math.max(0.5 + 0.5 * Math.sin(time * 1.7), jet)
   const squeeze = beat * beat
   const x = Math.sin(time * 0.31) * 0.25
   const y = Math.sin(time * 1.7 - 1.2) * 0.08 + Math.sin(time * 0.23) * 0.1

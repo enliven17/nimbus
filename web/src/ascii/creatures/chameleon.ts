@@ -1,4 +1,5 @@
 import type { Creature, Sample } from '../engine'
+import type { Stimulus } from '../field'
 import { capsule, chain, clamp, ellipse, smin, type Joint } from '../sdf'
 
 // Chameleon on a branch: breathing body, curling tail, wandering turret eye, tongue strike.
@@ -10,7 +11,7 @@ const LEAVES = [
   [2.5, 1.02],
 ] as const
 
-function prepare(time: number) {
+function prepare(time: number, touch?: Stimulus) {
   const tongueCycle = (time % 6.5) / 6.5
   const tongue =
     tongueCycle > 0.82 && tongueCycle < 0.92 ? Math.sin(((tongueCycle - 0.82) / 0.1) * Math.PI) : 0
@@ -27,11 +28,19 @@ function prepare(time: number) {
     bob: Math.sin(time * 1.3) * 0.025,
     breath: 1 + Math.sin(time * 1.1) * 0.03,
     sway: Math.sin(time * 0.25) * 0.15,
-    pupilX: Math.cos(look) * 0.07,
-    pupilY: Math.sin(look * 1.3) * 0.05,
-    tongue: tongue * 2.1,
+    ...gaze(look, touch),
+    // Touched: the eye locks on and the tongue strikes at once.
+    tongue: Math.max(tongue, touch ? Math.sin(Math.min(1, Math.max(0, touch.age - 0.1) / 0.5) * Math.PI) : 0) * 2.1,
     tail,
   }
+}
+
+function gaze(look: number, touch?: Stimulus) {
+  if (!touch || touch.excite < 0.2) return { pupilX: Math.cos(look) * 0.07, pupilY: Math.sin(look * 1.3) * 0.05 }
+  const dx = touch.u - 1.08
+  const dy = touch.v + 0.16
+  const d = Math.hypot(dx, dy) || 1
+  return { pupilX: (dx / d) * 0.07, pupilY: (dy / d) * 0.05 }
 }
 
 type Pose = ReturnType<typeof prepare>
