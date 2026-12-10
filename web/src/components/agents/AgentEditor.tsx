@@ -37,7 +37,7 @@ export default function AgentEditor({ agent, onDone }: { agent: UserAgent | null
 
       <div>
         <span className="mb-1.5 block text-[13px] text-ink-soft">Colour</span>
-        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1" role="radiogroup" aria-label="Colour">
+        <div className="no-scrollbar -m-1.5 flex gap-1.5 overflow-x-auto p-1.5" role="radiogroup" aria-label="Colour">
           {BOTS.map((b) => (
             <button key={b.id} role="radio" aria-checked={draft.avatar === b.id} aria-label={b.name} onClick={() => set({ avatar: b.id })}
               className={`grid h-14 w-14 shrink-0 place-items-center rounded-[18px] ${draft.avatar === b.id ? "bg-ink/10 ring-2 ring-accent" : "bg-ink/[0.04]"}`}>
