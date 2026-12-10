@@ -6,10 +6,9 @@ import { relativeTime } from "../../lib/cards";
 import { chatDate } from "../../lib/history";
 import { parseMarkdown } from "../../lib/markdown";
 import { native, type AgentReport, type UserAgent } from "../../native";
-import BotAvatar from "../bots/BotAvatar";
+import AgentOrb from "./AgentOrb";
 import Markdown from "../chat/Markdown";
 import { Toggle } from "../settings/ui";
-import { faceFor } from "./AgentsRow";
 
 const at = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" });
 
@@ -35,7 +34,7 @@ export default function AgentDetail({ a, live, onEdit, onClose }: { a: UserAgent
     <div className="mx-auto max-w-[720px] px-4 pb-[calc(var(--sab)+24px)]">
       <div className="flex items-center gap-3">
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[20px] bg-ink/[0.05]">
-          <BotAvatar bot={faceFor(a.avatar)} size={9} live={live && a.running} mood={a.running ? "thinking" : "idle"} />
+          <AgentOrb avatar={a.avatar} size={40} live={live && a.running} />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-[20px] font-medium tracking-[-0.01em]">{a.name}</h2>

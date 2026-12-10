@@ -2,7 +2,7 @@ import { useState } from "react";
 import { describeSchedule, SCHEDULE_PRESETS, TEMPLATES, type Template } from "../../lib/agents";
 import { BOTS } from "../../lib/bots";
 import { native, type AgentDraft, type UserAgent } from "../../native";
-import BotAvatar from "../bots/BotAvatar";
+import AgentOrb from "./AgentOrb";
 
 const chip = (on: boolean) => `h-9 shrink-0 rounded-full px-3.5 text-[14px] ${on ? "bg-ink text-paper" : "bg-ink/5"}`;
 const field = "w-full rounded-[16px] bg-ink/5 px-3.5 py-3 text-[15px] outline-none focus:ring-2 focus:ring-accent/50";
@@ -36,12 +36,12 @@ export default function AgentEditor({ agent, onDone }: { agent: UserAgent | null
       </label>
 
       <div>
-        <span className="mb-1.5 block text-[13px] text-ink-soft">Face</span>
-        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1" role="radiogroup" aria-label="Face">
+        <span className="mb-1.5 block text-[13px] text-ink-soft">Colour</span>
+        <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1" role="radiogroup" aria-label="Colour">
           {BOTS.map((b) => (
             <button key={b.id} role="radio" aria-checked={draft.avatar === b.id} aria-label={b.name} onClick={() => set({ avatar: b.id })}
               className={`grid h-14 w-14 shrink-0 place-items-center rounded-[18px] ${draft.avatar === b.id ? "bg-ink/10 ring-2 ring-accent" : "bg-ink/[0.04]"}`}>
-              <BotAvatar bot={b} size={7} />
+              <AgentOrb avatar={b.id} size={30} />
             </button>
           ))}
         </div>
@@ -90,7 +90,7 @@ function Templates({ onPick }: { onPick: (t: Template) => void }) {
           return (
             <li key={t.id}>
               <button onClick={() => { native.haptic(); onPick(t); }} className="flex w-full items-center gap-3 rounded-[20px] bg-ink/[0.04] p-3 text-left active:bg-ink/10">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-paper/60"><BotAvatar bot={face} size={6} /></span>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-paper/60"><AgentOrb avatar={face.id} size={28} /></span>
                 <span className="text-[14px] font-medium">{t.label}</span>
               </button>
             </li>
