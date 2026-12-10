@@ -43,7 +43,7 @@ object Hub {
         audio = Audio(ctx, ::emit) { wake.stopNow(); wake.update() }
         Notifs.init(ctx) { emit("notifications", it) }
         Confirm.init(prefs, ::emit)
-        usage = Usage({ ClaudeProvider.token(prefs) }, ::emit)
+        usage = Usage({ ClaudeProvider.token(prefs) }, prefs, ::emit)
         voice = Voice(ctx, ::emit) { wake.stopNow(); wake.update() }
         wake = Wake(ctx, prefs, ::emit, micBusy = { voice.active || audio.running }) { assist(ctx) }
         terminal = Terminal(linux, ::emit) { Providers.all.filter { it.isInstalled(linux) }.fold(emptyMap()) { acc, p -> acc + p.env(prefs) } }

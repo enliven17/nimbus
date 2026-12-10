@@ -182,5 +182,10 @@ class ParsersTest {
         assertEquals(10.0, both.getJSONObject("week").getDouble("percent"), 0.01)
         assertEquals(42.0, both.getJSONObject("session").getDouble("percent"), 0.01)
         assertEquals(null, Usage.merge(null, org.json.JSONObject("""{"rateLimitType":"five_hour","status":"allowed"}""")))
+        // the shape current Claude Code sends (captured from the phone)
+        val real = org.json.JSONObject("""{"status":"allowed","resetsAt":1796898000,"rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":0.28,"resetsAt":1796898000,"status":"allowed"},"seven_day":{"utilization":0.46,"resetsAt":1797044400,"status":"allowed"}}}""")
+        val r = Usage.merge(null, real)!!
+        assertEquals(28.0, r.getJSONObject("session").getDouble("percent"), 0.01)
+        assertEquals(46.0, r.getJSONObject("week").getDouble("percent"), 0.01)
     }
 }

@@ -6,8 +6,13 @@ import java.net.URL
 import kotlin.concurrent.thread
 
 /** The Claude plan's rolling limits (5 hour and weekly), as Claude Code's /usage shows them. */
-class Usage(private val token: () -> String?, private val emit: (String, JSONObject) -> Unit) {
-    @Volatile private var last: JSONObject? = null
+class Usage(
+    private val token: () -> String?,
+    private val prefs: android.content.SharedPreferences,
+    private val emit: (String, JSONObject) -> Unit,
+) {
+    // the last numbers survive restarts, so the widget shows them before the next reply arrives
+    @Volatile private var last: JSONObject? = prefs.getString("usage_last", null)?.let { runCatching { JSONObject(it).put("stale", true) }.getOrNull() }
     @Volatile private var fetchedAt = 0L
     @Volatile private var busy = false
     /** After a 429 the endpoint asks us to wait: no calls before this time, even when forced. */
@@ -37,10 +42,10 @@ class Usage(private val token: () -> String?, private val emit: (String, JSONObj
 
     /** A rate_limit_info from Claude Code's stream: {rateLimitType, utilization, resetsAt, status}. Updates the widget without a request. */
     fun fromStream(info: JSONObject?) {
-        android.util.Log.d("NimbusUsage", "stream rate limit: $info")
         val merged = merge(last, info ?: return) ?: return
         last = merged
         fetchedAt = System.currentTimeMillis()
+        prefs.edit().putString("usage_last", merged.toString()).apply()
         emit("usage", merged)
     }
 
@@ -67,17 +72,29 @@ class Usage(private val token: () -> String?, private val emit: (String, JSONObj
     companion object {
         private const val URL_USAGE = "https://api.anthropic.com/api/oauth/usage"
 
-        /** Folds one stream rate limit into the widget's {session, week}; null when it says nothing usable. */
+        /**
+         * Folds a stream rate_limit_info into the widget's {session, week}; null when it says nothing usable.
+         * Current Claude Code sends both windows in `unifiedWindows` ({five_hour|seven_day: {utilization 0..1, resetsAt s}});
+         * older ones sent one window per event (rateLimitType + utilization).
+         */
         fun merge(prev: JSONObject?, info: JSONObject): JSONObject? {
-            val key = when (info.optString("rateLimitType")) { "five_hour" -> "session"; "seven_day" -> "week"; else -> return null }
-            if (!info.has("utilization")) return null
-            val u = info.optDouble("utilization")
-            // shortcut: utilization arrives as a 0..1 fraction in current Claude Code; treat >1 as a percent already
-            val percent = if (u <= 1.0) u * 100 else u
-            val resets = info.optLong("resetsAt").takeIf { it > 0 }?.let { java.time.Instant.ofEpochSecond(it).toString() } ?: ""
+            val windows = info.optJSONObject("unifiedWindows")?.let { w -> listOf("five_hour", "seven_day").mapNotNull { k -> w.optJSONObject(k)?.let { k to it } } }
+                ?: listOf(info.optString("rateLimitType") to info)
             val out = prev?.let { JSONObject(it.toString()) } ?: JSONObject().put("session", JSONObject.NULL).put("week", JSONObject.NULL)
+            var any = false
+            for ((type, w) in windows) {
+                val key = when (type) { "five_hour" -> "session"; "seven_day" -> "week"; else -> continue }
+                if (!w.has("utilization")) continue
+                val u = w.optDouble("utilization")
+                // utilization is a 0..1 fraction; a value above 1 is taken as a percent already
+                val percent = if (u <= 1.0) u * 100 else u
+                val resets = w.optLong("resetsAt").takeIf { it > 0 }?.let { java.time.Instant.ofEpochSecond(it).toString() } ?: ""
+                out.put(key, JSONObject().put("percent", percent).put("resetsAt", resets))
+                any = true
+            }
+            if (!any) return null
             out.remove("stale")
-            return out.put("available", true).put(key, JSONObject().put("percent", percent).put("resetsAt", resets))
+            return out.put("available", true)
         }
 
         /** {five_hour:{utilization,resets_at}, seven_day:{...}} -> {available, session:{percent, resetsAt}, week:{...}} */
