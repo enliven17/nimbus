@@ -16,6 +16,10 @@ object StreamParser {
         } catch (_: Exception) {
             return listOf(event("log", "text" to trimmed))
         }
+        // debug: which message kinds arrive (type, subtype and keys only, never content)
+        if (msg.optString("type") !in setOf("stream_event")) android.util.Log.d("NimbusStream",
+            "${msg.optString("type")}/${msg.optString("subtype")} keys=${msg.keys().asSequence().toList()}" +
+                (msg.optJSONObject("rate_limit_info")?.let { " info=$it" } ?: ""))
         return when (msg.optString("type")) {
             // Plan limits ride along with every reply: the usage widget reads them here (the usage endpoint rate-limits hard)
             "rate_limit_event" -> msg.optJSONObject("rate_limit_info")?.let { listOf(event("ratelimit", "info" to it)) } ?: emptyList()

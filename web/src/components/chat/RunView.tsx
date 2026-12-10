@@ -1,4 +1,3 @@
-import { Sparkles } from "lucide-react";
 import { memo } from "react";
 import type { Bot } from "../../lib/bots";
 import type { Run } from "../../run";
@@ -27,9 +26,7 @@ export default memo(function RunView({ run, instant, bot, onAnswer, onEdit, onRe
       <div className="mt-4" aria-live="polite">
         <div className="mb-1.5 flex min-h-8 items-center gap-2">
           {bot ? <BotAvatar bot={bot} size={4} /> : (
-            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-deep" aria-hidden>
-              <Sparkles className="h-3.5 w-3.5" />
-            </span>
+            <span className={`mini-orb ${working ? "mini-orb-live" : ""}`} aria-hidden />
           )}
           <div className="min-w-0 flex-1"><Steps steps={run.steps} working={working} thinking={working && !run.text} /></div>
         </div>
