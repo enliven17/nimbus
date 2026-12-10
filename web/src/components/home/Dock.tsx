@@ -22,7 +22,7 @@ export default function Dock({ apps, onTerminal }: { apps: App[] | null; onTermi
 
   return (
     <>
-      <div className={`grid gap-1 rounded-[24px] p-2 ${onTerminal ? "grid-cols-[repeat(5,minmax(0,1fr))_28px]" : "grid-cols-5"}`} style={{ background: "var(--bg-1)" }} role="toolbar" aria-label="Dock">
+      <div className={`grid gap-1 rounded-[22px] p-1 ${onTerminal ? "grid-cols-[repeat(5,minmax(0,1fr))_28px]" : "grid-cols-5"}`} style={{ background: "var(--bg-1)" }} role="toolbar" aria-label="Dock">
         {Array.from({ length: 5 }, (_, i) => (
           <Slot key={i} app={byPkg.get(dock[i] ?? "")} onEdit={() => setSlot(i)} />
         ))}
@@ -48,7 +48,7 @@ function Slot({ app, onEdit }: { app?: App; onEdit: () => void }) {
   });
   return (
     <m.button whileTap={{ scale: 0.9 }} {...press} aria-label={app ? `${app.label}. Long press to change` : "Add an app to the dock"}
-      className="dock-slot flex aspect-square w-full min-w-0 items-center justify-center rounded-[18px]">
+      className="dock-slot flex w-full min-w-0 items-center justify-center rounded-[16px]" style={{ height: Math.max(48, DOCK_ICON[iconSize] + 10) }}>
       {app ? (
         <AppIcon app={app} size={DOCK_ICON[iconSize]} themed={themed} />
       ) : (

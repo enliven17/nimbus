@@ -61,7 +61,7 @@ export function gridFor(w: number, h: number, size: IconSize) {
 }
 
 /** Dock icon per size, so the five slots still fit a 320px screen at Large. */
-export const DOCK_ICON: Record<IconSize, number> = { small: 40, medium: 46, large: 52 };
+export const DOCK_ICON: Record<IconSize, number> = { small: 36, medium: 40, large: 44 };
 
 /** Where the page indicator sits, 0..1, from a scroll position (negative in right to left layouts). */
 export function pageFraction(scrollLeft: number, scrollWidth: number, clientWidth: number) {

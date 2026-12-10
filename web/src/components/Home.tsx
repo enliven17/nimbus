@@ -94,7 +94,7 @@ export default function Home(p: Props) {
         </section>
         </div>
       </div>
-      <div className="glass relative shrink-0 rounded-b-[30px] p-2 tab:landscape:w-1/2">
+      <div className="glass relative shrink-0 rounded-b-[28px] p-1.5 tab:landscape:w-1/2">
         <Dock apps={p.apps} onTerminal={showTerminal ? p.onTerminal : undefined} />
       </div>
 

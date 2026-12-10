@@ -6,7 +6,9 @@ import { AiTile, BatteryTile, ClockTile } from "./Tiles";
 import UsageWidget from "./Usage";
 
 // notifications live at the top of home and Terminal is a key in the dock row, so neither is a tile here
-const WIDE: readonly WidgetId[] = ["agents", "music", "usage"];
+const WIDE: readonly WidgetId[] = ["agents", "music"];
+// two bars need two tile widths; it still shares a row with a clock or battery tile when there is room
+const DOUBLE: readonly WidgetId[] = ["usage"];
 
 interface Props {
   now: Date;
@@ -41,7 +43,7 @@ export default function Widgets({ now, running, failed, steps, claude, onOpenRun
   return (
     <div className="grid grid-cols-[repeat(auto-fit,minmax(110px,1fr))] gap-2 empty:hidden">
       {ids.map((id) => (
-        <div key={id} className={`min-w-0 empty:hidden ${WIDE.includes(id) ? "col-span-full" : ""}`}>{render(id)}</div>
+        <div key={id} className={`min-w-0 empty:hidden ${WIDE.includes(id) ? "col-span-full" : DOUBLE.includes(id) ? "col-span-2" : ""}`}>{render(id)}</div>
       ))}
     </div>
   );
