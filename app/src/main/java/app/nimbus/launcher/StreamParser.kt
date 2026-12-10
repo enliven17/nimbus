@@ -17,6 +17,9 @@ object StreamParser {
             return listOf(event("log", "text" to trimmed))
         }
         return when (msg.optString("type")) {
+            // Plan limits ride along with every reply: the usage widget reads them here (the usage endpoint rate-limits hard)
+            "rate_limit_event" -> msg.optJSONObject("rate_limit_info")?.let { listOf(event("ratelimit", "info" to it)) } ?: emptyList()
+
             "system" -> if (msg.optString("subtype") == "init") {
                 listOf(event("start", "session" to msg.optString("session_id")))
             } else emptyList()

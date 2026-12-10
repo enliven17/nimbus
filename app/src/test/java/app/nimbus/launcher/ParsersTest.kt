@@ -170,4 +170,17 @@ class ParsersTest {
             assertTrue(it, !Confirm.risky(it))
         }
     }
+
+    @Test fun streamRateLimitFillsUsage() {
+        val line = """{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","utilization":0.42,"resetsAt":1765400000}}"""
+        val e = StreamParser.parse(line).single()
+        assertEquals("ratelimit", e.optString("type"))
+        val u = Usage.merge(null, e.getJSONObject("info"))!!
+        assertEquals(42.0, u.getJSONObject("session").getDouble("percent"), 0.01)
+        assertTrue(u.isNull("week"))
+        val both = Usage.merge(u, org.json.JSONObject("""{"rateLimitType":"seven_day","utilization":0.1}"""))!!
+        assertEquals(10.0, both.getJSONObject("week").getDouble("percent"), 0.01)
+        assertEquals(42.0, both.getJSONObject("session").getDouble("percent"), 0.01)
+        assertEquals(null, Usage.merge(null, org.json.JSONObject("""{"rateLimitType":"five_hour","status":"allowed"}""")))
+    }
 }

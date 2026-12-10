@@ -92,6 +92,7 @@ class Agent(
                 p.parse(line).forEach { e ->
                     when (e.optString("type")) {
                         "start" -> saveSession(sessionKey, e)
+                        "ratelimit" -> { Hub.usage.fromStream(e.optJSONObject("info")); return@forEach }
                         "done" -> { finished = true; saveSession(sessionKey, e) }
                     }
                     sink(e)

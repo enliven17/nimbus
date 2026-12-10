@@ -35,6 +35,15 @@ class Usage(private val token: () -> String?, private val emit: (String, JSONObj
         }
     }
 
+    /** A rate_limit_info from Claude Code's stream: {rateLimitType, utilization, resetsAt, status}. Updates the widget without a request. */
+    fun fromStream(info: JSONObject?) {
+        android.util.Log.d("NimbusUsage", "stream rate limit: $info")
+        val merged = merge(last, info ?: return) ?: return
+        last = merged
+        fetchedAt = System.currentTimeMillis()
+        emit("usage", merged)
+    }
+
     private fun fetch(t: String): String {
         val conn = URL(URL_USAGE).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
@@ -57,6 +66,19 @@ class Usage(private val token: () -> String?, private val emit: (String, JSONObj
 
     companion object {
         private const val URL_USAGE = "https://api.anthropic.com/api/oauth/usage"
+
+        /** Folds one stream rate limit into the widget's {session, week}; null when it says nothing usable. */
+        fun merge(prev: JSONObject?, info: JSONObject): JSONObject? {
+            val key = when (info.optString("rateLimitType")) { "five_hour" -> "session"; "seven_day" -> "week"; else -> return null }
+            if (!info.has("utilization")) return null
+            val u = info.optDouble("utilization")
+            // shortcut: utilization arrives as a 0..1 fraction in current Claude Code; treat >1 as a percent already
+            val percent = if (u <= 1.0) u * 100 else u
+            val resets = info.optLong("resetsAt").takeIf { it > 0 }?.let { java.time.Instant.ofEpochSecond(it).toString() } ?: ""
+            val out = prev?.let { JSONObject(it.toString()) } ?: JSONObject().put("session", JSONObject.NULL).put("week", JSONObject.NULL)
+            out.remove("stale")
+            return out.put("available", true).put(key, JSONObject().put("percent", percent).put("resetsAt", resets))
+        }
 
         /** {five_hour:{utilization,resets_at}, seven_day:{...}} -> {available, session:{percent, resetsAt}, week:{...}} */
         fun parse(body: String): JSONObject {
