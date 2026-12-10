@@ -1,7 +1,8 @@
 import { m } from "motion/react";
 import { Plus, SquareTerminal } from "lucide-react";
 import { useMemo, useState } from "react";
-import { defaultDock, DOCK_ICON, recordLaunch } from "../../lib/apps";
+import { defaultDock, DOCK_ICON } from "../../lib/apps";
+import { launchApp } from "../../lib/launchApp";
 import { usePrefs } from "../../lib/prefs";
 import { usePress } from "../../lib/usePress";
 import { native, type App } from "../../native";
@@ -41,15 +42,13 @@ function Slot({ app, onEdit }: { app?: App; onEdit: () => void }) {
   const press = usePress({
     onTap: () => {
       if (!app) return onEdit();
-      native.haptic();
-      recordLaunch(app.pkg);
-      native.launch(app.pkg);
+      launchApp(app);
     },
     onLong: () => { native.haptic("long"); onEdit(); },
   });
   return (
     <m.button whileTap={{ scale: 0.9 }} {...press} aria-label={app ? `${app.label}. Long press to change` : "Add an app to the dock"}
-      className="grid aspect-square w-full place-items-center rounded-[18px]">
+      className="dock-slot flex aspect-square w-full min-w-0 items-center justify-center rounded-[18px]">
       {app ? (
         <AppIcon app={app} size={DOCK_ICON[iconSize]} themed={themed} />
       ) : (

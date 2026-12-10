@@ -24,11 +24,13 @@ export default function Sheet({ open, onClose, header, children, full, scrim, z 
       {open && (
         <>
           {scrim && (
-            <m.div key="scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className={`fixed inset-0 bg-ink/15 backdrop-blur-[12px] ${z}`} />
+            <m.div key="scrim" data-own-swipe initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className={`fixed inset-0 bg-ink/15 backdrop-blur-[12px] ${z}`} />
           )}
           <m.div
             key="sheet"
+            data-own-swipe
             role="dialog"
+            tabIndex={-1}
             aria-modal="true"
             aria-label={label}
             {...sheetMotion}

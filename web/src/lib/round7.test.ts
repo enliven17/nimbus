@@ -68,6 +68,10 @@ const lum = (hex: string) => {
 };
 const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
+it.each(THEMES.map((t) => [t.id, t] as const))("%s secondary text meets AA", (_, t) => {
+  for (const bg of [...t.bg, t.surface]) expect(contrast(t.inkFaint, bg)).toBeGreaterThanOrEqual(4.5);
+});
+
 describe("dark themes", () => {
   const dark = THEMES.filter((t) => t.dark);
   it("are plentiful", () => expect(dark.length).toBeGreaterThanOrEqual(8));

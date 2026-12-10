@@ -115,5 +115,6 @@
         </service>
 
         <receiver android:name=".RoutineReceiver" android:exported="false" />
+        <receiver android:name=".AgentReceiver" android:exported="false" />
     </application>
 </manifest>

@@ -1,7 +1,9 @@
 package app.nimbus.launcher
 
 import android.app.Notification
+import android.app.ActivityOptions
 import android.content.Context
+import android.os.Build
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
@@ -28,8 +30,18 @@ object Notifs {
     }
 
     fun open(key: String): Boolean {
-        val sbn = find(key) ?: return false
-        return runCatching { sbn.notification.contentIntent?.send(); true }.getOrDefault(false)
+        val action = find(key)?.notification?.contentIntent ?: return false
+        return runCatching {
+            // Sent only for a tap in the visible launcher, on behalf of the notification's app.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val options = ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                action.send(ctx, 0, null, null, null, null, options.toBundle())
+            } else {
+                action.send()
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun dismiss(key: String): Boolean {

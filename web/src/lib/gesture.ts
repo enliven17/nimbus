@@ -29,3 +29,18 @@ export function inHorizontalScroller(target: EventTarget | null): boolean {
   }
   return false;
 }
+
+export function inVerticalScroller(target: EventTarget | null): boolean {
+  let el = target instanceof HTMLElement ? target : null;
+  while (el) {
+    if (el.scrollHeight > el.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
+
+export function shouldSettleDrawerOpen(open: boolean, distance: number, velocity: number, width: number): boolean {
+  if (Math.abs(velocity) > 600) return velocity > 0;
+  const threshold = Math.min(width * 0.25, 120);
+  return open ? distance > -threshold : distance >= threshold;
+}

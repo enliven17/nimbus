@@ -161,6 +161,26 @@ export interface MemoryState {
   facts: MemoryFact[];
 }
 
+/** A user-made background agent: does its job on the user's AI at scheduled times and keeps its reports. */
+export interface AgentReport { at: number; ok: boolean; text: string }
+export interface UserAgent {
+  id: string;
+  name: string;
+  /** A face id from lib/bots. */
+  avatar: string;
+  role: string;
+  schedule: string;
+  paused: boolean;
+  running: boolean;
+  unread: boolean;
+  lastRun?: number;
+  next: number | null;
+  created: number;
+  /** Newest first. */
+  history: AgentReport[];
+}
+export interface AgentDraft { name: string; avatar: string; role: string; schedule: string }
+
 export interface Routine {
   id: string;
   name: string;
@@ -199,6 +219,7 @@ interface Bridge {
   termResize(cols: number, rows: number): void;
   termClose(): void;
   canListen(): boolean;
+  showKeyboard?(): void;
   listen(lang: string): void;
   stopListening(): void;
   cancelListening(): void;
@@ -246,6 +267,14 @@ interface Bridge {
   forgetFact?(id: string): boolean;
   clearMemory?(): void;
   setMemoryOn?(on: boolean): void;
+  agents?(): string;
+  addAgent?(json: string): string;
+  updateAgent?(id: string, json: string): string;
+  removeAgent?(id: string): void;
+  pauseAgent?(id: string, paused: boolean): void;
+  runAgent?(id: string): void;
+  agentSeen?(id: string): void;
+  parseSchedule?(text: string): string;
   routines?(): string;
   /** "" when added, else what was wrong. */
   addRoutine?(name: string, prompt: string, schedule: string): string;
@@ -303,6 +332,7 @@ export const native = {
   termResize: (cols: number, rows: number) => bridge.termResize(cols, rows),
   termClose: () => bridge.termClose(),
   canListen: () => bridge.canListen(),
+  showKeyboard: () => bridge.showKeyboard?.(),
   listen: (lang: string) => bridge.listen(lang),
   stopListening: () => bridge.stopListening(),
   cancelListening: () => bridge.cancelListening(),
@@ -345,6 +375,14 @@ export const native = {
   forgetFact: (id: string) => bridge.forgetFact?.(id),
   clearMemory: () => bridge.clearMemory?.(),
   setMemoryOn: (on: boolean) => bridge.setMemoryOn?.(on),
+  agents: (): UserAgent[] => (bridge.agents ? parse<UserAgent[]>(bridge.agents()) : []),
+  addAgent: (d: AgentDraft) => bridge.addAgent?.(JSON.stringify(d)) ?? "Not available in this build",
+  updateAgent: (id: string, d: AgentDraft) => bridge.updateAgent?.(id, JSON.stringify(d)) ?? "Not available in this build",
+  removeAgent: (id: string) => bridge.removeAgent?.(id),
+  pauseAgent: (id: string, paused: boolean) => bridge.pauseAgent?.(id, paused),
+  runAgent: (id: string) => bridge.runAgent?.(id),
+  agentSeen: (id: string) => bridge.agentSeen?.(id),
+  parseSchedule: (text: string) => bridge.parseSchedule?.(text) ?? "",
   routines: (): Routine[] => (bridge.routines ? parse<Routine[]>(bridge.routines()) : []),
   addRoutine: (name: string, prompt: string, schedule: string) => bridge.addRoutine?.(name, prompt, schedule) ?? "Not available in this build",
   removeRoutine: (id: string) => bridge.removeRoutine?.(id),

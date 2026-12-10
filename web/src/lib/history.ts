@@ -62,6 +62,6 @@ export function chatDate(at: number, now = Date.now()): string {
   if (at >= start) return "Today";
   if (at >= start - DAY) return "Yesterday";
   const d = new Date(at);
-  if (at >= start - 6 * DAY) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
+  if (at >= start - 6 * DAY) return d.toLocaleDateString("en-GB", { weekday: "long" });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: d.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric" });
 }

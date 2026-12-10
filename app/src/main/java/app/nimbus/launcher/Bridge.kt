@@ -7,8 +7,11 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONObject
@@ -19,6 +22,15 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
 
     @JavascriptInterface fun state() = Hub.state().toString()
     @JavascriptInterface fun insets() = insets.invoke().toString()
+
+    @JavascriptInterface fun showKeyboard() {
+        web.postOnAnimation {
+            val keyboard = activity.getSystemService(InputMethodManager::class.java)
+            keyboard.restartInput(web)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) web.windowInsetsController?.show(WindowInsets.Type.ime())
+            else keyboard.showSoftInput(web, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
 
     @JavascriptInterface fun apps() = Hub.apps.json()
     @JavascriptInterface fun launch(pkg: String) = Hub.apps.launch(pkg)
@@ -72,7 +84,7 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
 
     @JavascriptInterface fun notificationAccess() = Hub.media.hasAccess
     @JavascriptInterface fun notifications() = Notifs.list().toString()
-    @JavascriptInterface fun openNotification(key: String) = Notifs.open(key)
+    @JavascriptInterface fun openNotification(key: String) = activity.hasWindowFocus() && Notifs.open(key)
     @JavascriptInterface fun dismissNotification(key: String) = Notifs.dismiss(key)
     /** Starts the music-reactive feed; asks for the microphone permission first if needed. */
     @JavascriptInterface fun audioStart(): Boolean {
@@ -139,6 +151,14 @@ class Bridge(private val activity: Activity, private val web: WebView, private v
         Hub.emit("memory", Hub.memory.json())
     }
 
+    @JavascriptInterface fun agents() = Hub.agents.all().toString()
+    @JavascriptInterface fun addAgent(json: String) = Hub.agents.add(json)
+    @JavascriptInterface fun updateAgent(id: String, json: String) = Hub.agents.update(id, json)
+    @JavascriptInterface fun removeAgent(id: String) = Hub.agents.remove(id)
+    @JavascriptInterface fun pauseAgent(id: String, paused: Boolean) = Hub.agents.setPaused(id, paused)
+    @JavascriptInterface fun runAgent(id: String) = Hub.agents.runNow(id)
+    @JavascriptInterface fun agentSeen(id: String) = Hub.agents.seen(id)
+    @JavascriptInterface fun parseSchedule(text: String) = AgentSchedule.parse(text) ?: ""
     @JavascriptInterface fun routines() = Hub.routines.all().toString()
     /** Returns "" when added, else what was wrong. */
     @JavascriptInterface fun addRoutine(name: String, prompt: String, schedule: String): String =

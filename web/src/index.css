@@ -7,9 +7,10 @@
   --sat: 0px;
   --sab: 0px;
   --ime: 0px;
+  --visual-top: 0px;
   --ink: 27 23 20;
   --ink-soft: 95 86 80;
-  --ink-faint: 154 143 135;
+  --ink-faint: 99 88 80;
   --paper: 255 255 255;
   --accent: 242 119 79;
   --accent-deep: 224 96 58;
@@ -49,6 +50,13 @@ body {
 
 input, textarea { -webkit-user-select: text; user-select: text; }
 
+:where(button, input, textarea, select, a, [tabindex]):focus { outline: none; }
+:is(button, a, [role="button"]):focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+:is(button, a, [role="button"]):focus-visible svg { stroke-width: 2.5; }
+
 /* Flat surfaces: a tonal tint for containers, solid paper for sheets. No blur, borders or glow. */
 .glass {
   background: rgb(var(--ink) / 0.05);
@@ -63,6 +71,19 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 
 .pt-safe { padding-top: calc(var(--sat) + 12px); }
 .pb-safe { padding-bottom: calc(max(var(--sab), var(--ime)) + 12px); }
+.prompt-position {
+  padding-bottom: calc(var(--sab) + 12px);
+  transform: translate3d(0, calc(var(--visual-top) - max(0px, var(--ime) - var(--sab))), 0);
+}
+
+[data-home-swipe], [data-drawer-swipe] { touch-action: pan-y pinch-zoom; }
+[data-home-swipe] [data-own-swipe] { touch-action: auto; }
+
+.dock-slot > :first-child {
+  max-width: 100%;
+  height: auto !important;
+  aspect-ratio: 1;
+}
 
 .skeleton {
   background: linear-gradient(100deg, rgb(var(--surface) / 0.35) 30%, rgb(var(--surface) / 0.75) 50%, rgb(var(--surface) / 0.35) 70%);

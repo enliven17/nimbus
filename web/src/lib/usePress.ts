@@ -1,7 +1,7 @@
-import { useRef } from "react";
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
 
 interface Options {
-  onTap: () => void;
+  onTap: (keyboard: boolean) => void;
   onLong: () => void;
   /** Called when a long press is released (push to talk). */
   onLongEnd?: () => void;
@@ -12,36 +12,42 @@ interface Options {
 export function usePress({ onTap, onLong, onLongEnd, ms = 450 }: Options) {
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const long = useRef(false);
-  const down = useRef(false);
+  const down = useRef<{ id: number; x: number; y: number }>();
+  const suppressClick = useRef(false);
 
   const clear = () => clearTimeout(timer.current);
+  useEffect(() => {
+    return () => clearTimeout(timer.current);
+  }, []);
   const end = (cancelled: boolean) => {
     if (!down.current) return;
-    down.current = false;
+    down.current = undefined;
     clear();
+    suppressClick.current = cancelled || long.current;
     if (long.current) onLongEnd?.();
-    else if (!cancelled) onTap();
   };
 
   return {
-    onPointerDown: () => {
-      down.current = true;
+    onPointerDown: (e: PointerEvent) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      down.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
       long.current = false;
+      suppressClick.current = false;
       timer.current = setTimeout(() => {
         long.current = true;
         onLong();
       }, ms);
     },
-    onPointerUp: () => end(false),
+    onPointerMove: (e: PointerEvent) => {
+      const start = down.current;
+      if (start?.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) end(true);
+    },
+    onPointerUp: (e: PointerEvent) => { if (down.current?.id === e.pointerId) end(false); },
     onPointerCancel: () => end(true),
-    onPointerLeave: () => down.current && long.current && end(true),
+    onPointerLeave: () => end(true),
     onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
-    // keyboard users get the tap action
-    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        onTap();
-      }
+    onClick: (e: MouseEvent) => {
+      if (e.detail === 0 || !suppressClick.current) onTap(e.detail === 0);
     },
   };
 }

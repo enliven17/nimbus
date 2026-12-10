@@ -2,6 +2,7 @@
  *  Query params: ?phase=fresh|login|ready, ?media=off|none */
 import type { Card, Media, OrbState, PhoneNotification, Provider } from "./native";
 import { answerConfirm, demoRun } from "./mockChat";
+import { agentsBridge } from "./mockAgents";
 import { sampleApps, sampleCards, sampleMedia, sampleNotifications, sampleProviders } from "./mockData";
 
 const emit = (type: string, payload: unknown) => setTimeout(() => window.__orb?.(type, payload), 0);
@@ -53,6 +54,7 @@ const term = (s: string) => emit("term", { type: "data", data: b64(s) });
 let termLine = "";
 
 export const mockBridge = {
+  ...agentsBridge(emit),
   state: () => JSON.stringify(fullState()),
   insets: () => JSON.stringify({ top: 28, bottom: 16 }),
   // ?apps=40 pads the list to test paging

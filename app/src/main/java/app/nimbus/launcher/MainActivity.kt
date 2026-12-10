@@ -6,8 +6,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsAnimation
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -31,7 +34,9 @@ class MainActivity : Activity() {
         val app = applicationContext
         val hub = kotlin.concurrent.thread(name = "hub-init") { Hub.init(app) }
         if (isAssist(intent)) Hub.requestAssist()
-        window.setDecorFitsSystemWindows(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(false)
+        else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
 
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
 
@@ -73,22 +78,63 @@ class MainActivity : Activity() {
             }
             addJavascriptInterface(Bridge(this@MainActivity, this) { insets }, "Native")
         }
-        web.setOnApplyWindowInsetsListener { v, wi ->
-            val bars = wi.getInsets(WindowInsets.Type.systemBars())
-            val ime = wi.getInsets(WindowInsets.Type.ime())
-            val d = resources.displayMetrics.density
-            insets = JSONObject()
-                .put("top", (bars.top / d).toInt())
-                .put("bottom", (bars.bottom / d).toInt())
-                .put("ime", (ime.bottom / d).toInt())
-            send("insets", insets.toString())
-            v.onApplyWindowInsets(wi)
-        }
+        trackWindowInsets()
         setContentView(web)
         // The page's bridge calls need the Hub
         hub.join()
         Hub.sink = ::send
         web.loadUrl("https://$HOST/assets/web/index.html")
+    }
+
+    private fun publishInsets(top: Int, bottom: Int, ime: Int) {
+        val d = resources.displayMetrics.density
+        val next = JSONObject()
+            .put("top", (top / d).toInt())
+            .put("bottom", (bottom / d).toInt())
+            .put("ime", (ime / d).toInt())
+        if (next.toString() == insets.toString()) return
+        insets = next
+        send("insets", next.toString())
+    }
+
+    @Suppress("DEPRECATION")
+    private fun trackWindowInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            web.setOnApplyWindowInsetsListener { v, wi ->
+                publishInsets(wi.stableInsetTop, wi.stableInsetBottom, 0)
+                v.onApplyWindowInsets(wi)
+            }
+            return
+        }
+
+        val imeType = WindowInsets.Type.ime()
+        fun publish(wi: WindowInsets) {
+            val bars = wi.getInsets(WindowInsets.Type.systemBars())
+            publishInsets(bars.top, bars.bottom, wi.getInsets(imeType).bottom)
+        }
+        val activeImeAnimations = mutableSetOf<WindowInsetsAnimation>()
+        var settledInsets: WindowInsets? = null
+        web.setOnApplyWindowInsetsListener { v, wi ->
+            settledInsets = wi
+            // Android dispatches the final position before the first animated frame.
+            if (activeImeAnimations.isEmpty()) publish(wi)
+            v.onApplyWindowInsets(wi)
+        }
+        web.setWindowInsetsAnimationCallback(object :
+            WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onPrepare(animation: WindowInsetsAnimation) {
+                if (animation.typeMask and imeType != 0) activeImeAnimations.add(animation)
+            }
+
+            override fun onProgress(wi: WindowInsets, runningAnimations: MutableList<WindowInsetsAnimation>): WindowInsets {
+                if (activeImeAnimations.isNotEmpty()) publish(wi)
+                return wi
+            }
+
+            override fun onEnd(animation: WindowInsetsAnimation) {
+                if (activeImeAnimations.remove(animation) && activeImeAnimations.isEmpty()) settledInsets?.let(::publish)
+            }
+        })
     }
 
     private fun send(type: String, json: String) {

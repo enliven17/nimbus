@@ -1,6 +1,7 @@
 import { AnimatePresence, m } from "motion/react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { forwardRef } from "react";
-import { useNotifications } from "../../lib/live";
+import { launchApp } from "../../lib/launchApp";
 import { spring } from "../../lib/motion";
 import { usePrefs } from "../../lib/prefs";
 import { native, type PhoneNotification } from "../../native";
@@ -12,6 +13,7 @@ const PEEK = 10;
 const BEHIND = 2;
 
 interface Props {
+  list: PhoneNotification[];
   now: number;
   expanded: boolean;
   onExpand: (v: boolean) => void;
@@ -19,35 +21,28 @@ interface Props {
 
 /**
  * The latest notifications as a stack: newest in front, two peeking behind.
- * Tap the stack to fan it out into the full list; tap a card there to open it; swipe a card left to dismiss.
+ * Tap a card to open it, or use the separate button to reveal the full list.
  */
-export default function NotificationStack({ now, expanded, onExpand }: Props) {
-  const { access, list } = useNotifications();
-  // the stack stays mounted while access is on, so the very first notification animates in too
-  if (!access) return null;
-  const open = expanded && list.length > 1;
-  const shown = open ? list : list.slice(0, BEHIND + 1);
+export default function NotificationStack({ list, now, expanded, onExpand }: Props) {
+  const shown = expanded ? list : list.slice(0, BEHIND + 1);
 
   return (
-    <m.div className={open ? "no-scrollbar flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain" : "relative"}
-      initial={false}
-      animate={{ paddingBottom: open ? 0 : PEEK * Math.max(0, shown.length - 1) }}
-      transition={spring}
-      onClickCapture={(e) => {
-        // collapsed with more than one: the first tap fans the stack out instead of opening the front card
-        if (open || list.length < 2) return;
-        e.stopPropagation();
-        native.haptic();
-        onExpand(true);
-      }}>
-      <AnimatePresence initial={false} mode="popLayout">
-        {shown.map((n, i) => <StackCard key={n.key} n={n} now={now} depth={open ? 0 : i} />)}
-      </AnimatePresence>
-      {open && (
-        <button onClick={() => { native.haptic(); onExpand(false); }} className="h-10 shrink-0 rounded-full text-[13px] text-ink-soft active:bg-ink/5">Show less</button>
+    <div data-own-swipe>
+      {list.length > 1 && (
+        <button type="button" aria-expanded={expanded} aria-controls="home-notifications"
+          onClick={() => { native.haptic(); onExpand(!expanded); }}
+          className="ml-auto flex h-12 items-center gap-1.5 rounded-full px-3 text-[13px] text-ink-soft active:bg-ink/5">
+          {expanded ? "Show less" : `Show all ${list.length} notifications`}
+          {expanded ? <ChevronUp className="h-4 w-4" aria-hidden /> : <ChevronDown className="h-4 w-4" aria-hidden />}
+        </button>
       )}
-      {!open && list.length > shown.length && <span className="sr-only">{`${list.length - shown.length} more`}</span>}
-    </m.div>
+      <div id="home-notifications" className={expanded ? "flex flex-col gap-1.5" : "relative"}
+        style={{ paddingBottom: expanded ? 0 : PEEK * Math.max(0, shown.length - 1) }}>
+        <AnimatePresence initial={false} mode="popLayout">
+          {shown.map((n, i) => <StackCard key={n.key} n={n} now={now} depth={expanded ? 0 : i} />)}
+        </AnimatePresence>
+      </div>
+    </div>
   );
 }
 
@@ -64,7 +59,8 @@ const StackCard = forwardRef<HTMLDivElement, { n: PhoneNotification; now: number
       animate={{ opacity: 1 - depth * 0.12, y: depth * PEEK, scale: 1 - depth * 0.05 }}
       exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.2 } }}
       transition={spring}
-      className={front ? "relative shrink-0" : "absolute inset-x-0 top-0"}
+      className={front ? "relative shrink-0" : "pointer-events-none absolute inset-x-0 top-0"}
+      aria-hidden={!front}
       style={{ zIndex: 10 - depth, transformOrigin: "50% 100%" }}
     >
       <m.button
@@ -77,7 +73,11 @@ const StackCard = forwardRef<HTMLDivElement, { n: PhoneNotification; now: number
             native.dismissNotification(n.key);
           }
         }}
-        onClick={() => { native.haptic(); native.openNotification(n.key); }}
+        onClick={() => {
+          if (!front) return;
+          if (native.openNotification(n.key)) native.haptic();
+          else launchApp({ label: n.app, pkg: n.pkg });
+        }}
         tabIndex={front ? 0 : -1}
         aria-label={`${n.app}: ${n.title}${n.clearable ? ". Swipe left to dismiss" : ""}`}
         className="glass-strong flex w-full touch-pan-y items-center gap-3 rounded-[22px] border border-ink/[0.07] p-3 text-left"

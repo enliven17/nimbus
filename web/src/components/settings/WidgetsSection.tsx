@@ -5,6 +5,7 @@ import { Divider, Section, Toggle } from "./ui";
 
 const LABELS: Record<WidgetId, string> = {
   notifications: "Notifications",
+  agents: "Agents",
   music: "Music player",
   usage: "Claude usage",
   clock: "Clock and date",

@@ -20,6 +20,7 @@ object Hub {
     lateinit var wake: Wake
     lateinit var memory: Memory
     lateinit var routines: Routines
+    lateinit var agents: Agents
     private lateinit var tools: PhoneTools
     private lateinit var mcp: PhoneMcp
 
@@ -49,6 +50,7 @@ object Hub {
         memory = Memory({ prefs.getString("memory", null) }, { prefs.edit().putString("memory", it).apply() },
             enabled = { prefs.getBoolean("memory_on", true) }) { emit("memory", memory.json()) }
         routines = Routines(ctx, prefs, cards, { agent }) { emit("routines", it) }
+        agents = Agents(ctx, prefs, { agent }) { t, d -> emit(t, d) }
         tools = PhoneTools(ctx, apps, cards, { media }, memory) { routines }
         mcp = PhoneMcp(McpHandler({ tools.all })).also { it.start() }
         agent = Agent(
@@ -62,6 +64,7 @@ object Hub {
             memory = { memory },
         )
         routines.scheduleAll()
+        agents.scheduleAll()
     }
 
     /** The page should open voice listening as soon as it can: set by the assistant gesture or "Hey Nimbus". */

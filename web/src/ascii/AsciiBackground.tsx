@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { useReducedMotion } from '../lib/useReducedMotion'
 import { createAtlas, type Atlas } from './atlas'
 import { CREATURE_MAP, CREATURE_LIST } from './creatures'
 import { createStyler, driftPalette, frame, type Layout, type Palette, type RGB } from './engine'
@@ -8,7 +9,6 @@ import { drawAmbient, drawMotes, drawTrail, makeMotes, stepMotes, type Mote, typ
 
 const FONT_STACK = '"Roboto Mono", ui-monospace, monospace'
 const DUST_RGB: Record<Tone, RGB> = { dark: [150, 172, 205], light: [80, 92, 115] }
-const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
 /** Backing pixels per CSS pixel: the glyphs stay crisp enough at 1.5 and cost about half of 2x. */
 const MAX_DPR = 1.5
 
@@ -40,18 +40,6 @@ export type AsciiBackgroundProps = {
   /** Live music levels (0..1), read every frame without re-rendering. All zero looks like silence. */
   audio?: { current: AudioLevels }
   className?: string
-}
-
-function useReducedMotion() {
-  const [reduce, setReduce] = useState(() => typeof matchMedia === 'function' && matchMedia(REDUCED_MOTION).matches)
-  useEffect(() => {
-    if (typeof matchMedia !== 'function') return
-    const query = matchMedia(REDUCED_MOTION)
-    const onChange = () => setReduce(query.matches)
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [])
-  return reduce
 }
 
 /** Attack instantly, release smoothly; snaps to exactly 0 so silence matches no audio. */
@@ -95,6 +83,7 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     let atlas: Atlas | null = null
     let dpr = 1
     let raf = 0
+    let pace = 0
     let last = 0
 
     const creature = () => CREATURE_MAP.get(live.current.creature) ?? CREATURE_LIST[0]!
@@ -178,18 +167,21 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
       const t = touches()
       const playing = !!live.current.audio || level.bass + level.mid + level.high > 0.03
       const active = !!(t.pointer || t.ripples.length || t.trail.length || playing)
-      raf = requestAnimationFrame(loop)
       if (!last) last = now
-      if (now - last < 1000 / frameRate(active) - 1) return
-      step(Math.min(0.1, (now - last) / 1000))
-      last = now
-      render()
+      const gap = 1000 / frameRate(active)
+      if (now - last >= gap - 1) {
+        step(Math.min(0.1, (now - last) / 1000))
+        last = now
+        render()
+      }
+      // Sleep until the next frame is due instead of waking on every vsync (120 times a second on many phones)
+      pace = window.setTimeout(() => { pace = 0; raf = requestAnimationFrame(loop) }, Math.max(0, gap - (performance.now() - last) - 4))
     }
 
     /** Restarts the loop (coming back from hidden), or redraws once when not animating. */
     const wake = () => {
       if (!running) return render()
-      if (raf || document.hidden) return
+      if (raf || pace || document.hidden) return
       last = 0
       raf = requestAnimationFrame(loop)
     }
@@ -208,6 +200,7 @@ export default function AsciiBackground(props: AsciiBackgroundProps) {
     }
     return () => {
       cancelAnimationFrame(raf)
+      clearTimeout(pace)
       observer.disconnect()
       pointer?.dispose()
       document.removeEventListener('visibilitychange', wake)

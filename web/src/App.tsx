@@ -1,24 +1,23 @@
 import { AnimatePresence, LazyMotion, MotionConfig } from "motion/react";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Backdrop from "./components/Backdrop";
-import Drawer from "./components/Drawer";
+import Drawer, { type DrawerHandle } from "./components/Drawer";
+import { useDrawerMotion } from "./components/apps/useDrawerMotion";
 import Home from "./components/Home";
 import PromptBar, { type PromptBarHandle } from "./components/PromptBar";
 import Splash from "./components/Splash";
 import Toaster from "./components/Toaster";
 import ConfirmCard from "./components/ConfirmCard";
 import type { TermCommand, TermSignIn } from "./components/terminal/TerminalSheet";
-import { AgentSheet, preload, SettingsSheet, Setup, TerminalSheet } from "./lazy";
+import { AgentPanel, AgentSheet, preload, SettingsSheet, Setup, TerminalSheet } from "./lazy";
 import { usePaused, usePowerSave } from "./lib/lifecycle";
 import { useMedia } from "./lib/live";
 import { useHomeSeed, useMusicReactive } from "./lib/useAppEffects";
 import { useActiveTheme, useThemeTransition } from "./lib/activeTheme";
 import { spring } from "./lib/motion";
-import { getPrefs, setPrefs, usePrefs } from "./lib/prefs";
-import { findBot, withPersona } from "./lib/bots";
-import { toast } from "./lib/toast";
-import { APP_NAME } from "./brand";
-import BotPicker from "./components/bots/BotPicker";
+import { useReducedMotion } from "./lib/useReducedMotion";
+import { usePrefs } from "./lib/prefs";
+import { withPersona } from "./lib/bots";
 import { useMood } from "./components/bots/useMood";
 import { needsSetup } from "./lib/pure";
 import { albumTheme, resolveTheme } from "./lib/theme";
@@ -27,6 +26,7 @@ import { native, on } from "./native";
 import type { Run } from "./run";
 import { toPlain } from "./lib/markdown";
 import { useChats } from "./components/chat/useChats";
+import type { AgentView } from "./lib/agents";
 import { useApps, useBattery, useOrb, useSpeaking, type Login } from "./useOrb";
 
 const loadFeatures = () => import("./lib/motionFeatures").then((r) => r.default);
@@ -91,19 +91,27 @@ export default function App() {
   const speaking = useSpeaking();
   const [splash, setSplash] = useState(true);
   const [sheet, setSheet] = useState(false);
-  const [drawer, setDrawer] = useState(false);
+  const [drawer, setDrawer] = useState<"touch" | "keyboard" | null>(null);
   const [settings, setSettings] = useState(false);
   const [terminal, setTerminal] = useState(false);
-  const [picker, setPicker] = useState(false);
-  const bot = findBot(prefs.bot);
+  const [agentView, setAgentView] = useState<AgentView | null>(null);
+  const picker = !!agentView;
+  const [promptFocused, setPromptFocused] = useState(false);
+  // the chat is plain Nimbus; the bot faces now belong to agents
+  const bot = null;
   const bar = useRef<PromptBarHandle>(null);
-  const chats = useChats(runs, running, prefs.bot, reset, load);
+  const drawerRef = useRef<DrawerHandle>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const drawerUnderlay = useRef<HTMLDivElement>(null);
+  const drawerWasOpen = useRef(false);
+  const reducedMotion = useReducedMotion();
+  const chats = useChats(runs, running, "", reset, load);
 
   const openTerminal = useCallback(() => {
-    setDrawer(false);
+    setDrawer(null);
     setTerminal(true);
   }, []);
-  const closeDrawer = useCallback(() => setDrawer(false), []);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
   const [termCommand, setTermCommand] = useState<TermCommand | null>(null);
   const runInTerminal = useCallback((command: string) => {
     setTermCommand({ key: Date.now(), command });
@@ -128,18 +136,18 @@ export default function App() {
   useEffect(() => {
     const offBack = on("back", () => {
       const l = layers.current;
-      if (l.picker) setPicker(false);
+      if (l.picker) setAgentView(null);
       else if (l.terminal) setTerminal(false);
       else if (l.settings) setSettings(false);
-      else if (l.drawer) setDrawer(false);
+      else if (l.drawer) drawerRef.current?.back();
       else if (l.sheet) setSheet(false);
       else bar.current?.blur();
     });
     const offHome = on("home", () => {
-      setPicker(false);
+      setAgentView(null);
       setTerminal(false);
       setSettings(false);
-      setDrawer(false);
+      setDrawer(null);
       setSheet(false);
       bar.current?.blur();
     });
@@ -155,10 +163,10 @@ export default function App() {
     if (setupNow) return;
     const go = () => {
       if (!native.takeAssist()) return;
-      setPicker(false);
+      setAgentView(null);
       setTerminal(false);
       setSettings(false);
-      setDrawer(false);
+      setDrawer(null);
       bar.current?.listen();
     };
     go();
@@ -172,67 +180,72 @@ export default function App() {
     if (!interactive) setSheet(true);
   }, [interactive, bot]);
 
-  // A new bot gets a fresh session, so personas never blend
-  const chooseBot = useCallback((id: string) => {
-    setPicker(false);
-    if (id === getPrefs().bot) return;
-    native.haptic("confirm");
-    setPrefs({ bot: id });
-    chats.fresh();
-    toast(`New chat with ${findBot(id)?.name ?? APP_NAME}`);
-  }, [chats.fresh]);
-
   const setup = needsSetup(state);
-  const covered = sheet || drawer || settings || terminal || picker;
+  const covered = sheet || !!drawer || settings || terminal || picker;
+  const drawerMotion = useDrawerMotion(root, drawer, setup || sheet || settings || terminal || picker || splash, powerSave || !!reducedMotion, setDrawer);
+  useLayoutEffect(() => {
+    const underlay = drawerUnderlay.current;
+    if (!underlay) return;
+    underlay.inert = !!drawer;
+    if (!drawer && drawerWasOpen.current && !terminal && !settings && !picker) {
+      underlay.querySelector<HTMLElement>("[data-apps-trigger]")?.focus({ preventScroll: true });
+    }
+    drawerWasOpen.current = !!drawer;
+  }, [drawer, setup, terminal, settings, picker]);
   const mood = useMood(runs[runs.length - 1]);
   const lastRun = runs[runs.length - 1];
   const steps = lastRun?.steps.length ?? 0;
   const failed = lastRun?.status === "error";
   const selected = state.providers?.find((p) => p.selected);
   const seed = useHomeSeed(covered);
-  const reactive = prefs.moveWithMusic && !!media.playing && !setup && !covered && !lifecyclePaused && !powerSave;
+  const wallpaperPaused = lifecyclePaused || covered || powerSave || promptFocused;
+  const reactive = prefs.moveWithMusic && !!media.playing && !setup && !wallpaperPaused;
   useMusicReactive(reactive);
   const mountAgent = useLatch(sheet);
   const mountSettings = useMounted(settings);
   // The shell keeps running natively and replays its recent output when the terminal mounts again
   const mountTerminal = useMounted(terminal);
-  const mountPicker = useMounted(picker);
+  const mountAgents = useMounted(picker);
 
   return (
     <LazyMotion features={loadFeatures} strict>
-    <MotionConfig reducedMotion={powerSave ? "always" : "user"} transition={spring}>
-      <div className="relative h-full">
-        <Backdrop theme={theme} background={setup ? "gradient" : prefs.background} paused={lifecyclePaused || covered || powerSave} reactive={reactive} />
+    <MotionConfig reducedMotion={powerSave || reducedMotion ? "always" : "never"} transition={spring}>
+      <div ref={root} className="relative h-full">
+        <Backdrop theme={theme} background={setup ? "gradient" : prefs.background} paused={wallpaperPaused} reactive={reactive} />
         {setup ? (
           <Suspense fallback={null}>
             <Setup state={state} step={step} login={login} conn={conn} onOpenTerminal={openTerminal} />
           </Suspense>
         ) : (
           <>
-            <Home cards={cards} apps={apps} running={running} failed={failed} steps={steps} claude={selected?.id === "claude"} seed={seed}
-              headline={{ provider: selected?.id ?? "", botLines: bot?.lines, artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
-              onApps={() => { (document.activeElement as HTMLElement | null)?.blur(); setDrawer(true); }} onTerminal={openTerminal} onFocusPrompt={() => bar.current?.focus()}
-              onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} />
+            <div ref={drawerUnderlay} className="h-full">
+            <Home cards={cards} apps={apps} running={running} failed={failed} steps={steps} claude={selected?.id === "claude"} seed={seed} chatOpen={sheet}
+              headline={{ provider: selected?.id ?? "", artist: media.playing ? media.artist ?? "" : "", battery: battery.level, charging: battery.charging }}
+              onApps={(keyboard) => setDrawer(keyboard ? "keyboard" : "touch")} onTerminal={openTerminal} onFocusPrompt={() => { bar.current?.focus(); native.showKeyboard(); }}
+              onSettings={() => setSettings(true)} onOpenRun={() => setSheet(true)} onAgent={setAgentView} covered={covered} />
             <Suspense fallback={null}>
               {mountAgent && (
                 <AgentSheet open={sheet} runs={runs} speaking={speaking} onClose={() => setSheet(false)}
-                  bot={bot} live={!settings && !terminal && !picker} onPickBot={() => setPicker(true)}
+                  bot={bot}
                   onNewChat={() => { chats.fresh(); native.haptic(); }} chatId={chats.chatId} onOpenChat={chats.open}
                   onAnswer={answer} onEdit={(t) => bar.current?.fill(t)} onRetry={ask} />
               )}
             </Suspense>
             <PromptBar ref={bar} apps={apps} running={running} placeholder={sheet ? "Ask a follow up" : undefined} onSubmit={ask} onStop={() => native.cancel()}
-              bot={bot} botMood={mood} botLive={!covered} />
-            <Drawer open={drawer} apps={apps} onClose={closeDrawer} onTerminal={openTerminal} />
+              onFocusChange={setPromptFocused} bot={bot} botMood={mood} botLive={!covered} />
+            </div>
+            <Drawer ref={drawerRef} open={!!drawer} keyboard={drawer === "keyboard"} {...drawerMotion} apps={apps} onClose={closeDrawer} onTerminal={openTerminal} />
             <Suspense fallback={null}>
               {mountSettings && (
                 <SettingsSheet open={settings} onClose={() => setSettings(false)} onTerminal={openTerminal}
-                  state={state} step={step} login={login} conn={conn} apps={apps} onPickBot={() => setPicker(true)} />
+                  state={state} step={step} login={login} conn={conn} apps={apps} />
               )}
             </Suspense>
           </>
         )}
-        {mountPicker && <BotPicker open={picker} onClose={() => setPicker(false)} onChoose={chooseBot} />}
+        <Suspense fallback={null}>
+          {mountAgents && <AgentPanel view={agentView} onView={setAgentView} live={!settings && !terminal} />}
+        </Suspense>
         <Suspense fallback={null}>
           {mountTerminal && <TerminalSheet open={terminal} onClose={() => setTerminal(false)} theme={target} signIn={signIn} command={termCommand} />}
         </Suspense>

@@ -7,10 +7,9 @@ import { type Run } from "../run";
 import type { SavedChat } from "../lib/history";
 import History from "./chat/History";
 import RunView from "./chat/RunView";
-import BotAvatar from "./bots/BotAvatar";
-import { useMood } from "./bots/useMood";
 import type { Bot } from "../lib/bots";
 import Sheet from "./Sheet";
+import ControlCard from "./home/ControlCard";
 
 interface Props {
   open: boolean;
@@ -20,9 +19,6 @@ interface Props {
   onNewChat: () => void;
   /** Active Nimbus Bot, null for plain Nimbus. */
   bot: Bot | null;
-  /** False while another layer covers the sheet, so the face holds still. */
-  live: boolean;
-  onPickBot: () => void;
   chatId: string;
   onOpenChat: (chat: SavedChat) => void;
   onAnswer: (id: string, ok: boolean) => void;
@@ -34,7 +30,7 @@ interface Props {
 const MAX_TURNS = 40;
 
 /** The conversation: each prompt, the steps the AI took on the phone, and its reply. */
-export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, live, onPickBot, chatId, onOpenChat, onAnswer, onEdit, onRetry }: Props) {
+export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, bot, chatId, onOpenChat, onAnswer, onEdit, onRetry }: Props) {
   const [history, setHistory] = useState(false);
   if (!open && history) setHistory(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -73,18 +69,13 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
     setStuck(true);
   };
 
-  const mood = useMood(runs[runs.length - 1]);
 
   const header = (
     <div className="flex items-center justify-between px-4 pb-2 pt-2">
       <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full bg-surface/70" aria-label="Close">
         <ChevronDown className="h-5 w-5" />
       </button>
-      <button onClick={onPickBot} aria-label={`Talking to ${bot?.name ?? APP_NAME}. Change bot`} className="flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 active:bg-ink/5">
-        {bot && <BotAvatar bot={bot} mood={mood} size={9} live={open && live} />}
-        <h2 className="truncate text-[15px] font-medium">{bot?.name ?? APP_NAME}</h2>
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
-      </button>
+      <h2 className="truncate text-[15px] font-medium">{APP_NAME}</h2>
       <div className="flex items-center gap-2">
         <AnimatePresence>
           {speaking && (
@@ -126,6 +117,7 @@ export default function AgentSheet({ open, runs, speaking, onClose, onNewChat, b
                   onRetry={last && run.prompt && run.status !== "working" ? () => onRetry(run.prompt) : undefined} />
               );
             })}
+            <ControlCard />
             <div style={{ height: "calc(110px + var(--sab))" }} />
           </div>
         )}

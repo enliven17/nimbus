@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { App } from "../native";
 import { addToDock, addToFolder, buildTiles, defaultDock, gridFor, pageFraction, paginate, removeFromFolders, renameFolder, setDockSlot, ungroupFolder } from "./apps";
-import { classifySwipe } from "./gesture";
+import { classifySwipe, shouldSettleDrawerOpen } from "./gesture";
 import { headline, partOfDay, type HeadlineContext } from "./headlines";
 import { parseMarkdown } from "./markdown";
 import { loadPrefs } from "./prefs";
 import { looksLikeFullCode, nextReveal, resetsIn } from "./pure";
 import { albumTheme, mixTheme, orbColors, resolveTheme } from "./theme";
+
+it("settles the drawer from drag distance or release velocity", () => {
+  expect(shouldSettleDrawerOpen(false, 120, 0, 360)).toBe(true);
+  expect(shouldSettleDrawerOpen(false, 35, 710, 360)).toBe(true);
+  expect(shouldSettleDrawerOpen(true, -45, 0, 360)).toBe(true);
+  expect(shouldSettleDrawerOpen(true, -140, 0, 360)).toBe(false);
+  expect(shouldSettleDrawerOpen(false, 140, -710, 360)).toBe(false);
+});
 
 const app = (label: string, category?: string): App => ({ label, pkg: `p.${label.toLowerCase()}`, category });
 

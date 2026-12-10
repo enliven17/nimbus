@@ -165,8 +165,8 @@ void main() {
 
 const UNIFORMS = ["uPeach", "uPink", "uCoral", "uViolet", "uLilac"] as const;
 
-/** Every display frame, like the original orb: stops while hidden, covered or in battery saver. */
-const frameMs = (_speed: number) => 0;
+/** About 60 fps: same motion as before, but half the GPU work on 120 Hz screens. Stops while hidden, covered or in battery saver. */
+const frameMs = (_speed: number) => 12;
 
 export default function MarbledFluidOrb({ className = "", size = 40, speed = 1.0, live = false }: MarbledFluidOrbProps) {
   const containerRef = useRef<HTMLDivElement>(null);

@@ -11,12 +11,11 @@ export function useMusicReactive(want: boolean) {
   }, [want]);
 }
 
-/** A number that changes each time home comes back into view (resume, or a layer closing), to vary the headline. */
+/** Vary the headline on return from another app while keeping it stable under panels. */
 export function useHomeSeed(covered: boolean) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e6));
   useEffect(() => {
     setCovered(covered);
-    if (!covered) setSeed((s) => s + 1);
   }, [covered]);
   useEffect(() => on("resume", () => setSeed((s) => s + 1)), []);
   return seed;

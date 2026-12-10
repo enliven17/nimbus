@@ -12,11 +12,10 @@ interface Props {
   onMenu: (a: App) => void;
   onFolder: (f: Folder) => void;
   onRename: (f: Folder) => void;
-  onFirstPage: (atFirst: boolean) => void;
 }
 
 /** Horizontal pages with native scroll snap; a thin bar shows where you are. */
-export default function Pager({ tiles, cols, rows, icon, onLaunch, onMenu, onFolder, onRename, onFirstPage }: Props) {
+export default function Pager({ tiles, cols, rows, icon, onLaunch, onMenu, onFolder, onRename }: Props) {
   const pages = paginate(tiles, cols * rows);
   const bar = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -27,7 +26,7 @@ export default function Pager({ tiles, cols, rows, icon, onLaunch, onMenu, onFol
     const el = scroller.current;
     if (!el) return;
     const t = pageFraction(el.scrollLeft, el.scrollWidth, el.clientWidth);
-    onFirstPage(t * (pages.length - 1) < 0.05);
+    el.style.touchAction = Math.abs(el.scrollLeft) <= 1 ? "pan-left pinch-zoom" : "pan-x pinch-zoom";
     if (bar.current) bar.current.style.transform = `translateX(${-t * (pages.length - 1) * 100}%)`;
   };
   // on open, after search clears (a fresh pager) and when the page count changes
@@ -36,7 +35,7 @@ export default function Pager({ tiles, cols, rows, icon, onLaunch, onMenu, onFol
   return (
     <div className="flex h-full flex-col">
       {/* Pages run right to left: the drawer came in from the left, so swiping back right to left on page one closes it */}
-      <div ref={scroller} dir="rtl" onScroll={sync} className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
+      <div ref={scroller} data-drawer-pager dir="rtl" onScroll={sync} className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain">
         {pages.map((page, i) => (
           <div key={i} dir="ltr" className="grid h-full w-full shrink-0 snap-start px-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
             {page.map((t) =>

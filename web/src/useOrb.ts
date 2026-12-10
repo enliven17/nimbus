@@ -21,6 +21,12 @@ export function useOrb() {
 
   useEffect(() => {
     applyInsets(native.insets());
+    const viewport = window.visualViewport;
+    // Chromium can pan the visual viewport to the focused field while the IME animates.
+    const updateViewport = () => document.documentElement.style.setProperty("--visual-top", `${viewport?.offsetTop ?? 0}px`);
+    updateViewport();
+    viewport?.addEventListener("scroll", updateViewport);
+    viewport?.addEventListener("resize", updateViewport);
     const offs = [
       on("insets", applyInsets),
       on("state", (s: OrbState) => {
@@ -40,7 +46,11 @@ export function useOrb() {
         setCards(native.cards());
       }),
     ];
-    return () => offs.forEach((off) => off());
+    return () => {
+      viewport?.removeEventListener("scroll", updateViewport);
+      viewport?.removeEventListener("resize", updateViewport);
+      offs.forEach((off) => off());
+    };
   }, []);
 
   const running = runs.length > 0 && runs[runs.length - 1].status === "working";

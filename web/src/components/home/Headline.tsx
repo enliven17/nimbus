@@ -3,17 +3,16 @@ import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { APP_NAME } from "../../brand";
 import { headline, type HeadlineContext } from "../../lib/headlines";
-import { spring } from "../../lib/motion";
 import { setPrefs, usePrefs } from "../../lib/prefs";
 
-/** Big friendly line plus a personal greeting; the seed changes each time home comes back into view. */
+/** Big friendly line plus a personal greeting. */
 export default function Headline({ ctx, seed }: { ctx: Omit<HeadlineContext, "name">; seed: number }) {
   const { name, nameAsked } = usePrefs();
   // Freeze the words for this visit so ticking clocks or battery do not reshuffle them mid-glance
   const words = useMemo(() => headline({ ...ctx, name }, seed), [seed, name, ctx.running, ctx.cards, ctx.artist, ctx.provider, ctx.botLines]);
   return (
     <div className="px-1">
-      <m.h1 key={words.title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}
+      <m.h1 key={words.title} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}
         className="text-[clamp(32px,9.5vw,52px)] font-normal leading-[1.05] tracking-[-0.03em]">
         {words.title}
       </m.h1>

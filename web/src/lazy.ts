@@ -3,12 +3,14 @@ import { lazy } from "react";
 
 const load = {
   agent: () => import("./components/AgentSheet"),
+  agents: () => import("./components/agents/AgentPanel"),
   settings: () => import("./components/settings/SettingsSheet"),
   setup: () => import("./components/setup/Setup"),
   terminal: () => import("./components/terminal/TerminalSheet"),
 };
 
 export const AgentSheet = lazy(load.agent);
+export const AgentPanel = lazy(load.agents);
 export const SettingsSheet = lazy(load.settings);
 export const Setup = lazy(load.setup);
 export const TerminalSheet = lazy(load.terminal);

@@ -27,7 +27,6 @@ export default function MusicWidget() {
   const paused = useStill();
   const now = useTicker(!!m.playing && !paused);
 
-  // Without access the home screen shows one card that explains it, so nothing here
   if (!m.access || !m.active) return null;
 
   const pos = mediaPosition(m, at, now);

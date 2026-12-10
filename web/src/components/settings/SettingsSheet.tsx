@@ -10,7 +10,6 @@ import AppIcon from "../AppIcon";
 import { useDock } from "../home/Dock";
 import DockPicker from "../home/DockPicker";
 import Sheet from "../Sheet";
-import { findBot } from "../../lib/bots";
 import Appearance from "./Appearance";
 import Providers from "./Providers";
 import { Choice, Divider, Row, Section, SettingRow, Toggle } from "./ui";
@@ -28,7 +27,6 @@ interface Props {
   login: Login;
   conn: Connect;
   apps: App[] | null;
-  onPickBot: () => void;
 }
 
 const USAGE: { id: UsageView; label: string }[] = [
@@ -38,22 +36,16 @@ const USAGE: { id: UsageView; label: string }[] = [
   { id: "off", label: "Off" },
 ];
 
-export default function SettingsSheet({ open, onClose, onTerminal, state, step, login, conn, apps, onPickBot }: Props) {
+export default function SettingsSheet({ open, onClose, onTerminal, state, step, login, conn, apps }: Props) {
   const prefs = usePrefs();
   const { access } = useNotifications();
   const control = usePhoneControl();
   const isDefault = open && native.isDefaultLauncher();
-  const bot = findBot(prefs.bot);
   const claude = state.providers?.find((p) => p.selected)?.id === "claude";
   return (
     <Sheet open={open} onClose={onClose} scrim label="Settings" header={<h2 className="px-5 pb-1 pt-3 text-[22px] tracking-[-0.02em]">Settings</h2>}>
       <div className="no-scrollbar overflow-y-auto px-4" style={{ paddingBottom: "calc(max(var(--sab), var(--ime)) + 20px)" }}>
         <Providers state={state} step={step} login={login} conn={conn} onTerminal={onTerminal} />
-        <Section title="Nimbus Bots">
-          <SettingRow label={bot?.name ?? APP_NAME} hint={bot ? bot.vibe : "Just your AI, no persona"}>
-            <button onClick={() => { native.haptic(); onPickBot(); }} className="h-9 rounded-full bg-ink px-4 text-[13px] font-medium text-paper">Change</button>
-          </SettingRow>
-        </Section>
         <Section title="Sending">
           <DontAsk />
         </Section>
@@ -77,6 +69,7 @@ export default function SettingsSheet({ open, onClose, onTerminal, state, step, 
         <RoutinesSection />
         <Section title="Phone">
           <Row icon={<Bell className="h-[18px] w-[18px]" />} label="Notifications and music" value={access ? "On" : "Off"} onClick={() => native.mediaAccess()} />
+          {!access && <p className="px-4 pb-3 text-[12px] leading-snug text-ink-soft">Show notifications and what's playing on your home screen.</p>}
           <Divider />
           <Row icon={<Hand className="h-[18px] w-[18px]" />} label="Phone control" value={control ? "On" : "Off"} onClick={() => native.openPhoneControl()} />
           <p className="px-4 pb-3 text-[12px] leading-snug text-ink-soft">{`Lets ${APP_NAME} tap and type in your apps when you ask, like sending a message. Find ${APP_NAME} phone control in the list and turn it on.`}</p>
