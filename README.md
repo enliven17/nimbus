@@ -11,6 +11,10 @@
   <img src="brand/demo.webp" alt="Nimbus home screen, app drawer and agent chat" width="100%">
 </p>
 
+## Download
+
+Get the APK from the [latest release](https://github.com/enliven17/nimbus/releases/latest). Android 10 or newer.
+
 ## What it does
 
 | | |
