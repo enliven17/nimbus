@@ -18,7 +18,6 @@ Keep clear space around the logo of at least half the orb's width. Don't recolou
 | `banner-readme.png` | 1600 × 640 | Top of the README |
 | `banner-x.png` | 1500 × 500 | X header |
 | `banner-linkedin.png` | 1584 × 396 | LinkedIn cover |
-| `banner-dark.png` | 1280 × 640 | Dark variant |
 | `demo.webp` | 960 × 600 | Motion preview (animated) |
 
 ## Colour
