@@ -7,6 +7,7 @@
 | `mark.svg` | The orb on its own: app icon, avatar, favicon |
 | `logo-ink.png` | Orb and wordmark on light backgrounds |
 | `logo-white.png` | Orb and wordmark on dark backgrounds |
+| `avatar.png` | Profile picture for social accounts |
 
 Keep clear space around the logo of at least half the orb's width. Don't recolour the orb or set the wordmark in another typeface.
 
